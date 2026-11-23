@@ -32,7 +32,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @Slf4j
 @Service
@@ -68,9 +67,12 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             return toLockResponse(existing);
         }
 
-        if (request.getTeamId() != null) {
+        if (StringUtils.isNotBlank(request.getTeamId())) {
             GroupBuyProgressVO progress = queryGroupBuyProgress(request.getTeamId());
-            if (progress != null && Objects.equals(progress.getTargetCount(), progress.getLockCount())) {
+            if (progress != null
+                    && progress.getTargetCount() != null
+                    && progress.getLockCount() != null
+                    && progress.getLockCount() >= progress.getTargetCount()) {
                 throw new AppException(ResponseCode.E0006);
             }
         }

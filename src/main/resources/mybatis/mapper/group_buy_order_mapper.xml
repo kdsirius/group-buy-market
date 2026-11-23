@@ -36,9 +36,11 @@
     </insert>
 
     <update id="updateAddLockCount" parameterType="java.lang.String">
+        <![CDATA[
         update group_buy_order
         set lock_count = lock_count + 1, update_time = now()
-        where team_id = #{teamId} and lock_count > 0
+        where team_id = #{teamId} and status = 0 and lock_count < target_count
+        ]]>
     </update>
 
     <update id="updateSubtractionLockCount" parameterType="java.lang.String">
@@ -47,7 +49,7 @@
         where team_id = #{teamId} and lock_count > 0
     </update>
 
-    <select id="queryGroupBuyProgress" resultType="com.sirius.model.po.GroupBuyOrder">
+    <select id="queryGroupBuyProgress" resultMap="dataMap">
         select target_count, complete_count, lock_count from group_buy_order
         where team_id = #{teamId}
     </select>
