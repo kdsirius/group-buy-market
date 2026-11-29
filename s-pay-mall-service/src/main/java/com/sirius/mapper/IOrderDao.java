@@ -1,0 +1,38 @@
+package com.sirius.mapper;
+
+import com.sirius.model.po.PayOrder;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/**
+ * MyBatis 数据访问接口。
+ */
+@Mapper
+public interface IOrderDao {
+
+    void insert(PayOrder payOrder);
+
+    PayOrder queryUnPayOrder(PayOrder payOrder);
+
+    void updateOrderPayInfo(PayOrder payOrderReq);
+
+    /** @return 受影响行数：1=本次推进，0=订单不在 PAY_WAIT（重复回调） */
+    int changeOrderPaySuccess(PayOrder payOrderReq);
+
+    List<String> queryNoPayNotifyOrder();
+
+    List<String> queryTimeoutCloseOrderList();
+
+    /** @Param 显式命名：XML 里的 #{orderId} 靠它对上号 */
+    boolean changeOrderClose(@Param("orderId") String orderId);
+
+    /** 查询完整订单快照；不存在返回null。 */
+    PayOrder queryOrderByOrderId(@Param("orderId") String orderId);
+    /** 只允许已付款的营销单PAY_SUCCESS进入MARKET。 */
+    int changeOrderMarketSettlement(@Param("orderId") String orderId);
+    /** 普通单从PAY_SUCCESS、营销单从MARKET进入DEAL_DONE。 */
+    int changeOrderDealDone(@Param("orderId") String orderId);
+
+}

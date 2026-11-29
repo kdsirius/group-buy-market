@@ -1,18 +1,24 @@
+### Maven / 构建产物 ###
 target/
 !.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+*.jar
+*.war
+*.tar
+*.tar.gz
 
 ### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
+/.idea/
+.idea/
 *.iws
 *.iml
 *.ipr
 
-### Eclipse ###
+### Eclipse / NetBeans / VS Code / macOS ###
 .apt_generated
 .classpath
 .factorypath
@@ -20,23 +26,39 @@ target/
 .settings
 .springBeans
 .sts4-cache
-
-### NetBeans ###
 /nbproject/private/
 /nbbuild/
 /dist/
 /nbdist/
 /.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
 .vscode/
-
-### Mac OS ###
 .DS_Store
-/.idea/
-/group-buy-market-app/data/
+
+### 本地运行数据与日志 ###
 /data/
+*.db
+*.mv.db
+*.trace.db
+*.log
+
+### 私有配置与密钥（严禁入库，仓库内仅保留 *-template.yml 与 *.example）###
+**/src/main/resources/application-local.yml
+**/src/main/resources/application-prod.yml
+.env
+.env.*
+!.env.example
+
+### Natapp 本地敏感配置与可执行二进制（仓库仅保留 config.ini.example 与 README.md）###
+/docs/natapp/config.ini
+/docs/natapp/natapp.exe
+/docs/natapp/natapp
+*.exe
+
+### 只读历史参考与付费课程原文（仅本地保留，严禁入公开库）###
 /reference/
+/docs/orgin-tutorial/
+/docs/origin-tutorial/
+
+### 本地代理工具状态目录 ###
+/.agents/
+/.gemini/

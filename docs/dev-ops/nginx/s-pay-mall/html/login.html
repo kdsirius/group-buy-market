@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S Pay Mall 商城登录页</title>
+    <style>
+        body { font-family: "Microsoft YaHei", sans-serif; background: #f5f5f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .login-container { background: #fff; padding: 24px; border-radius: 10px; box-shadow: 0 0 10px #00000012; text-align: center; max-width: 400px; width: calc(100% - 64px); }
+        h1 { margin-bottom: 20px; color: #333; font-size: 24px; }
+        .qr-code { margin: 20px 0; }
+        .qr-code img { width: 200px; height: 200px; max-width: 100%; }
+        .instructions { color: #666; font-size: 14px; line-height: 1.8; }
+        .status { color: #666; font-size: 12px; min-height: 18px; }
+        button { padding: 10px 16px; border: 0; border-radius: 6px; background: #d95111; color: white; cursor: pointer; }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+<main class="login-container">
+    <h1>S Pay Mall 商城登录页</h1>
+    <div class="qr-code"><img id="qr-code-img" alt="微信二维码加载中"></div>
+    <p class="instructions">请先关注测试号，再使用微信扫描二维码登录</p>
+    <p class="status" id="status" role="status">正在获取二维码…</p>
+    <button id="retryLogin" type="button" hidden>重新获取二维码</button>
+    <p class="instructions">浏览器指纹仅关联本次扫码流程，不代表用户身份。<br>当前为本地学习登录，不代表生产级身份认证。</p>
+</main>
+<script src="js/vendor/fp-4.6.2.min.js"></script>
+<script src="js/login.js"></script>
+</body>
+</html>

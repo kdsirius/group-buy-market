@@ -9,26 +9,24 @@
 
 ## ② 仓库地图
 
-本仓库与商城对接仓 `../s-pay-mall-market` 均已重构为**单模块 Spring Boot MVC 工程**（不再使用六模块 DDD 分层）：
+本仓库已合并为**单仓库双服务 Spring Boot MVC Monorepo**（根 `pom.xml` 做 `<modules>` 聚合，两个独立子服务各保留 Spring Boot 2.7.12 父工程，不再使用六模块 DDD 分层）：
 
 | 区域 | 职责 / 入口 |
 | --- | --- |
-| `src/main/java/com/sirius/controller` | HTTP 接口入口 |
-| `src/main/java/com/sirius/mq` | MQ 发布器、消息体与消费监听器 |
-| `src/main/java/com/sirius/job` | 定时任务 |
-| `src/main/java/com/sirius/service` | 核心业务服务（含策略计算） |
-| `src/main/java/com/sirius/repository` | 数据访问编排与 PO/模型转换 |
-| `src/main/java/com/sirius/mapper` | MyBatis Mapper 接口（XML 位于 `src/main/resources/mybatis/mapper`） |
-| `src/main/java/com/sirius/client` | 外部服务调用（HTTP/Redis 等客户端） |
-| `src/main/java/com/sirius/model` | 业务模型（`bo` / 根模型）、`dto`、`po`、`enums`（`vo` 仅用于返回给前端的视图对象） |
-| `src/main/java/com/sirius/config` / `common` | Spring 配置、公共异常与响应码 |
+| `pom.xml` | 根聚合 POM（`<packaging>pom</packaging>`，聚合 `group-buy-service` 与 `s-pay-mall-service`） |
+| `group-buy-service/` | 拼团营销服务（启动类 `GroupBuyApplication`，端口 `8091`，包结构：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model` / `config` / `common`） |
+| `s-pay-mall-service/` | 商城支付对接服务（启动类 `SPayMallApplication`，端口 `8080`，合并自原 `s-pay-mall-market`，同为单模块 MVC） |
+| `docs/dev-ops/nginx/` | 合并后的前端与 Nginx 配置（`group-buy/` 拼团演示页、`s-pay-mall/` 商城前端页） |
+| `docs/natapp/` | 本地内网穿透说明与脱敏模板 `config.ini.example`（真实 `config.ini` 与可执行文件已 `.gitignore` 排除） |
 | `docs/study` | 带练教程；写作前读取当地 `AGENTS.md` |
 | `docs/learning-guide.md` | 学习进度唯一记录；每次授课、验收、续课前读取 |
 | `docs/branch-map.md` | 作者学习顺序及参考分支；定位章节时读取 |
-| `docs/orgin-tutorial/AGENTS.md` | 原始教程索引；备课时据此读取对应原文 |
-| `reference` | 只读历史参考（原课程 DDD 实现）；进入前读取当地 `AGENTS.md` |
+| `docs/orgin-tutorial/AGENTS.md` | 原始教程索引（仅本地保留，`.gitignore` 已排除）；备课时据此读取对应原文 |
+| `reference` | 只读历史参考（原课程 DDD 实现，含拼团与商城参考仓）；进入前读取当地 `AGENTS.md` |
 
-`reference/` 被现有 `.gitignore` 整体排除，其 `AGENTS.md` 仅本地生效；跨环境时仍以本文件的只读规则为底线，不为跟踪该文件自动修改忽略规则。
+两个子服务内部包职责完全对称：`controller`（HTTP 入口）、`mq`（MQ 发布器/消息体/消费监听）、`job`（定时任务）、`service`（核心业务与策略）、`repository`（数据访问编排与 PO/模型转换）、`mapper`（MyBatis Mapper，XML 位于各自 `src/main/resources/mybatis/mapper`）、`client`（外部 HTTP/Redis/支付/微信客户端）、`model`（`bo`/业务模型、`dto`、`po`、`enums`，`vo` 仅用于前端视图对象）、`config` / `common`（配置、异常、响应码）。
+
+`reference/` 与 `docs/orgin-tutorial/` 已被 `.gitignore` 整体排除，仅本地保留，不入公开 Git 仓库；两个服务统一采用 5 文件配置规范（`application.yml` 放公共配置并默认激活 `local`，`application-local-template.yml` / `application-prod-template.yml` 为脱敏模板入库；真实 `application-local.yml`、`application-prod.yml` 与 `docs/natapp/config.ini` 均已 `.gitignore` 排除）。原独立商城 `E:\dev\java\group-buy-market\s-pay-mall` 严格只读。
 
 分层调用方向沿用经典 MVC 边界，避免反向依赖或绕层写表：
 
@@ -66,7 +64,7 @@ flowchart TD
 ## ⑤ 验证
 
 - 汇报区分：通过 / 失败 / 跳过 / 未运行；测试条数必须来自实际输出。历史完成不等于本轮已验收。
-- 在仓库外复制当前单模块工程（`pom.xml` 与 `src/`）再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
+- 在仓库外复制当前工程（根 `pom.xml`、`group-buy-service/`、`s-pay-mall-service/`）再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
 - 截至本轮备课，根 POM 目标为 Java 8；终端默认 Java 为 21。优先选本机已有 JDK 8，与 IDEA 的 Project SDK、运行 JRE、Maven Runner JRE 分别核对。
 
 在副本根目录使用的构建命令：

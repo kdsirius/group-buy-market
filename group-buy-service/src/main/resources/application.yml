@@ -1,0 +1,41 @@
+server:
+  port: 8091
+
+spring:
+  config:
+    name: group-buy-service
+  profiles:
+    active: local
+  rabbitmq:
+    listener:
+      simple:
+        prefetch: 1
+        acknowledge-mode: auto
+    config:
+      producer:
+        exchange: group_buy_market_exchange
+        topic_team_success:
+          routing_key: topic.team_success
+          queue: group_buy_market_queue_2_topic_team_success
+
+# 线程池公共配置
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+# MyBatis 公共配置
+mybatis:
+  mapper-locations: classpath:/mybatis/mapper/*.xml
+  config-location: classpath:/mybatis/config/mybatis-config.xml
+
+# 日志公共配置
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml

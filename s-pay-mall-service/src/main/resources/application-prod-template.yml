@@ -1,0 +1,35 @@
+# 复制为同目录 application-prod.yml 后填写生产真实值（真实文件已被 .gitignore 忽略，不会入库）。
+# 端口、RabbitMQ 拓扑、渠道号、MyBatis 与日志等公共配置已定义在 application.yml。
+spring:
+  datasource:
+    username: root
+    password: "<生产MySQL密码>"
+    url: jdbc:mysql://mysql:3306/s-pay-mall-market?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    type: com.zaxxer.hikari.HikariDataSource
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: "<生产RabbitMQ用户名>"
+    password: "<生产RabbitMQ密码>"
+
+app:
+  config:
+    group-buy-market:
+      api-url: http://group-buy-service:8091/
+
+weixin:
+  config:
+    originalid: "<测试号原始ID>"
+    token: "<消息校验Token>"
+    app-id: "<测试号AppID>"
+    app-secret: "<测试号AppSecret>"
+    template_id: "<模板ID>"
+
+alipay:
+  app_id: "<沙箱应用ID>"
+  merchant_private_key: "<沙箱商户私钥一整行>"
+  alipay_public_key: "<沙箱支付宝公钥一整行>"
+  gatewayUrl: https://openapi-sandbox.dl.gateway.alipaydev.com/gateway.do
+  notify_url: "<公网入口>/api/v1/alipay/alipay_notify_url"
+  return_url: "<公网入口>/index.html"

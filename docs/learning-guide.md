@@ -7,7 +7,7 @@
 
 ## 进度
 
-已完成带练：**25 / 3-3 小商城对接营销锁单**。2026-11-06接手已实查两仓库工作区干净、分支均main，3-3提交为拼团 `a59864f`、商城 `bf40698`，不重开已确认验收。当前已完成 **26 / 3-4 小商城对接营销结算（本节范围已通过）**：2026-11-06读用户真实两侧实现并在全新仓库外副本复验，用户确认V1–V5已做，原V6取消且不记欠账。2026-11-06后续规则整理时已实查两仓库分支为main、3-4提交为拼团 `a4440bb`、商城 `6d7a0ea`；26节教程在2026-11-06本次3-5接手时已确认被Git跟踪，不据旧工作区快照重开业务验收。当前已完成 **27 / 3-5 小商城UI与接口对接（本地模拟支付范围已通过，2026-11-08）**：用户明确确认“测试完毕，链路打通了”，代理已读两仓真实增量与独立模拟Controller，并在全新商城副本构建、隔离检查及破坏实验通过；不重开用户确认的链路验收。支付宝沙箱持续SYSTEM_ERROR，真实支付及平台回调保留补验，不把模拟当实际付款。2026-11-08调整顺序时已实查两仓main且干净，3-5提交为拼团 `e7d061e`、商城 `8fceed7`。用户明确同意先功能、后集中部署：30 / 2-16已按本节范围通过；31 / 2-17已按本节范围通过并提交 `e7d2428`，当前已完成 **32 / 2-18 消费MQ结算消息（本节范围已通过，待用户提交）**；28 / 4-2暂缓；21–23环境准备按实际需要补，24/28/48部署内容在功能完成后集中处理，详见下方“学习顺序调整”。
+已完成带练：**25 / 3-3 小商城对接营销锁单**。2026-11-06接手已实查两仓库工作区干净、分支均main，3-3提交为拼团 `a59864f`、商城 `bf40698`，不重开已确认验收。当前已完成 **26 / 3-4 小商城对接营销结算（本节范围已通过）**：2026-11-06读用户真实两侧实现并在全新仓库外副本复验，用户确认V1–V5已做，原V6取消且不记欠账。2026-11-06后续规则整理时已实查两仓库分支为main、3-4提交为拼团 `a4440bb`、商城 `6d7a0ea`；26节教程在2026-11-06本次3-5接手时已确认被Git跟踪，不据旧工作区快照重开业务验收。当前已完成 **27 / 3-5 小商城UI与接口对接（本地模拟支付范围已通过，2026-11-08）**：用户明确确认“测试完毕，链路打通了”，代理已读两仓真实增量与独立模拟Controller，并在全新商城副本构建、隔离检查及破坏实验通过；不重开用户确认的链路验收。支付宝沙箱持续SYSTEM_ERROR，真实支付及平台回调保留补验，不把模拟当实际付款。2026-11-08调整顺序时已实查两仓main且干净，3-5提交为拼团 `e7d061e`、商城 `8fceed7`。用户明确同意先功能、后集中部署：30 / 2-16已按本节范围通过；31 / 2-17已按本节范围通过并提交 `e7d2428`，当前已完成 **32 / 2-18 消费MQ结算消息（本节范围已通过并已提交 `a6fe976` / 原商城 `b578d19`，随后于 2026-11-29 合并为单仓库双服务 Monorepo）**；28 / 4-2暂缓；21–23环境准备按实际需要补，24/28/48部署内容在功能完成后集中处理，详见下方“学习顺序调整”。
 
 **当前节29 / 3-6（2026-11-08，已通过本节范围）**：用户已确认仅学习指纹与扫码ticket绑定，仍须微信扫码；不做指纹游客入口或用户切换功能，沿用控制台切换已有人群用户的本地交易测试。用户完成后端手敲并确认真实验证符合预期，代理复核真实代码、仓外JDK8构建和16项登录场景契约；本节通过不等于生产级认证、全量测试或多实例验证。具体证据与边界见下方29节记录。
 
@@ -15,9 +15,9 @@
 
 **当前节31 / 2-17（2026-11-14，已通过本节范围并已提交）**：用户确认已手敲完成并完成本节测试，拼团提交为 `e7d2428`；代理读取真实改动，确认通知类型从锁单 DTO 经过领域值对象、`group_buy_order`、`TradeSettlementRuleFilterBackEntity`、`notify_task` 和 `TradePort` 透传到已有 `EventPublisher`，消息体包含 `teamId` 与 `outTradeNoList`，发送失败返回 `error` 并进入通知任务重试路径。用户真实 MQ 结算属于用户确认，未取得本轮具体日志和测试条数，不冒充代理亲验；代理在仓外副本完成静态消息链路契约检查，破坏 `TradePort` 消息体后契约按预期失败，恢复后哈希一致且契约重新通过。JDK8 Maven package 与全量 test 均在 Maven resources plugin 2.5 离线缓存来源不匹配处停止，未进入编译或测试执行；因此本节通过仅代表通知配置透传、结算任务生成、MQ 发布路由和失败状态边界，不代表全工程构建、全量测试、消息确认、消费者幂等或跨服务事务。第31节 SQL 全量快照已在提交中补齐通知字段。当前不提前进入32、不部署、不改商城业务。
 
-**当前节32 / 2-18（2026-11-29，已通过本节范围，待用户提交）**：两仓库均已完成单模块 MVC 重构；开课期间经用户确认并授权，拼团仓已先完成 `b18316b` 根源治理（将原 DDD 遗留的 12 个 `model.vo` 迁移为 `model.bo`，并将锁单请求协议清理为 `LockMarketPayOrderRequestDTO.NotifyConfig`）。商城对接仓 `s-pay-mall-market`（基准 `14d3ac6`）由用户按纯 MVC 教程完成全部手敲与 V1–V4 真实验证：① 锁单切换 MQ（`LockMarketPayOrderRequestDTO.NotifyConfig` + `GroupBuyMarketClient`）；② 消费拼团成团 MQ（`TeamSuccessMessageListener` → `OrderServiceImpl.changeOrderMarketSettlement` 推 `MARKET`）；③ 商城内部发货 MQ（`s_pay_mall_exchange` / `topic.order_pay_success`：`OrderPaySuccessMessage` + `RabbitMessagePublisher` + `OrderPaySuccessMessageListener` → `GoodsServiceImpl.changeOrderDealDone` 推 `DEAL_DONE`，替换原同步直调）。代理已逐文件审阅真实改动，并在仓库外副本用 JDK 8 离线构建通过（59 主源码 + 2 测试源码 `BUILD SUCCESS`），执行 10 项隔离验收测试全部通过（10/10），2 项关键行破坏性实验（普通单发 MQ 移入 `if` 内、成团监听器吞异常）均按预期失败，逐字节哈希恢复后 `clean test` 10/10 重新通过。本节通过仅代表本节双 MQ 消费链路、协议契约、条件状态幂等与 AUTO 重投边界，不代表全量 `@SpringBootTest`、死信队列/重试上限、多实例并发压测或跨服务分布式事务。2-19、退款与部署明确排除。
+**当前节32 / 2-18（2026-11-29，已通过本节范围并已提交）**：两仓库均已完成单模块 MVC 重构；开课期间经用户确认并授权，拼团仓已先完成 `b18316b` 根源治理（将原 DDD 遗留的 12 个 `model.vo` 迁移为 `model.bo`，并将锁单请求协议清理为 `LockMarketPayOrderRequestDTO.NotifyConfig`）。商城对接仓 `s-pay-mall-market`（基准 `14d3ac6`）由用户按纯 MVC 教程完成全部手敲与 V1–V4 真实验证：① 锁单切换 MQ（`LockMarketPayOrderRequestDTO.NotifyConfig` + `GroupBuyMarketClient`）；② 消费拼团成团 MQ（`TeamSuccessMessageListener` → `OrderServiceImpl.changeOrderMarketSettlement` 推 `MARKET`）；③ 商城内部发货 MQ（`s_pay_mall_exchange` / `topic.order_pay_success`：`OrderPaySuccessMessage` + `RabbitMessagePublisher` + `OrderPaySuccessMessageListener` → `GoodsServiceImpl.changeOrderDealDone` 推 `DEAL_DONE`，替换原同步直调）。代理已逐文件审阅真实改动，并在仓库外副本用 JDK 8 离线构建通过（59 主源码 + 2 测试源码 `BUILD SUCCESS`），执行 10 项隔离验收测试全部通过（10/10），2 项关键行破坏性实验（普通单发 MQ 移入 `if` 内、成团监听器吞异常）均按预期失败，逐字节哈希恢复后 `clean test` 10/10 重新通过。用户完成 3 项小整理后经确认由代理提交拼团 `a6fe976` 与原商城 `b578d19`。随后经用户确认，于同日将两服务以对称单仓库 Monorepo 合并至本仓库（`group-buy-service/` 启动类 `GroupBuyApplication` + `s-pay-mall-service/` 启动类 `SPayMallApplication`，根聚合 `pom.xml`，合并前端至 `docs/dev-ops/nginx/{group-buy,s-pay-mall}/`，统一两服务 5 文件 `application*.yml` 规范，`docs/natapp/` 脱敏模板入库，并移除 `docs/orgin-tutorial/` 与私有配置的 Git 跟踪）。本节通过仅代表本节双 MQ 消费链路、协议契约、条件状态幂等与 AUTO 重投边界，不代表全量 `@SpringBootTest`、死信队列/重试上限、多实例并发压测或跨服务分布式事务。2-19、退款与部署明确排除。
 
-对接工程为本仓库与 `E:\dev\java\group-buy-market\s-pay-mall-market`（独立Git仓库、同名数据库）；原 `E:\dev\java\group-buy-market\s-pay-mall` 严格只读。真实联调完成属于用户确认，代理的编译、探针和未验证范围见下表，不混称代理已连库实测。历史3-2记录的 `4e69f5c` 非当前HEAD祖先，但接手时前端文件与其一致、内容见于 `e701f71`，不据此推断代码缺失。
+对接工程已合并为本单仓库双服务 Monorepo（`group-buy-service/` 端口 8091 + `s-pay-mall-service/` 端口 8080，分别连接独立数据库 `group_buy_market` 与 `s-pay-mall-market`）；原 `E:\dev\java\group-buy-market\s-pay-mall` 严格只读。真实联调完成属于用户确认，代理的编译、探针和未验证范围见下表，不混称代理已连库实测。历史3-2记录的 `4e69f5c` 非当前HEAD祖先，但接手时前端文件与其一致、内容见于 `e701f71`，不据此推断代码缺失。
 
 | 学习序号 | 小节 | 状态 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 | 29 | 3-6 浏览器指纹无痕登录 | 已通过（本节范围；两仓提交待用户执行） |
 | 30 | 2-16 引入RabbitMQ分布式多端消费 | 已通过（本节范围；真实 RabbitMQ 双队列消费已由用户验证） |
 | 31 | 2-17 发送MQ结算消息 | 已通过（本节范围；真实 MQ 结算由用户确认；拼团提交 e7d2428） |
-| 32 | 2-18 消费MQ结算消息 | 已通过（本节范围；待用户提交） |
+| 32 | 2-18 消费MQ结算消息 | 已通过（本节范围；已提交 `a6fe976` / 原商城 `b578d19`，随后合并单仓库） |
 | 33–47 | 后续功能章节 | 未开始 |
 | 48 | 4-3 第3阶段部署云环境 | 未开始（最终集中部署） |
 

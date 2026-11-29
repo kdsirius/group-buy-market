@@ -1,0 +1,37 @@
+# 复制为同目录 application-local.yml 后填写本机真实连接参数（真实文件已被 .gitignore 忽略，不会入库）。
+# 端口、线程池、RabbitMQ 拓扑、MyBatis 与日志等公共配置已定义在 application.yml。
+spring:
+  datasource:
+    username: root
+    password: <你的本地MySQL密码>
+    url: jdbc:mysql://127.0.0.1:3306/group_buy_market?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      pool-name: Retail_HikariCP
+      minimum-idle: 15
+      idle-timeout: 180000
+      maximum-pool-size: 25
+      auto-commit: true
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+    type: com.zaxxer.hikari.HikariDataSource
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: <你的本地RabbitMQ用户名>
+    password: <你的本地RabbitMQ密码>
+
+redis:
+  sdk:
+    config:
+      host: 127.0.0.1
+      port: 6379
+      pool-size: 10
+      min-idle-size: 5
+      idle-timeout: 30000
+      connect-timeout: 5000
+      retry-attempts: 3
+      retry-interval: 1000
+      ping-interval: 60000
+      keep-alive: true
