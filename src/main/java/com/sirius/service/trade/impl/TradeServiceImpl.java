@@ -7,20 +7,20 @@ import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.PayActivity;
 import com.sirius.model.PayDiscount;
+import com.sirius.model.bo.GroupBuyActivityBO;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
+import com.sirius.model.bo.GroupBuyProgressBO;
+import com.sirius.model.bo.GroupBuyTeamBO;
+import com.sirius.model.bo.MarketPayOrderBO;
+import com.sirius.model.bo.NotifyConfigBO;
+import com.sirius.model.bo.NotifyTaskBO;
+import com.sirius.model.bo.TrialBalanceBO;
 import com.sirius.model.dto.request.LockMarketPayOrderRequestDTO;
 import com.sirius.model.dto.request.MarketProductRequest;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
 import com.sirius.model.dto.response.SettlementMarketPayOrderResponseDTO;
 import com.sirius.model.enums.NotifyType;
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
-import com.sirius.model.vo.GroupBuyActivityVO;
-import com.sirius.model.vo.GroupBuyProgressVO;
-import com.sirius.model.vo.GroupBuyTeamVO;
-import com.sirius.model.vo.MarketPayOrderVO;
-import com.sirius.model.vo.NotifyConfigVO;
-import com.sirius.model.vo.NotifyTaskVO;
-import com.sirius.model.vo.TrialBalanceVO;
 import com.sirius.repository.TradeRepository;
 import com.sirius.service.market.IMarketService;
 import lombok.extern.slf4j.Slf4j;
@@ -46,12 +46,12 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
     @Resource
     private IMarketService marketService;
 
-    private MarketPayOrderVO queryNoPayMarketPayOrderByOutTradeNo(String userId, String outTradeNo) {
+    private MarketPayOrderBO queryNoPayMarketPayOrderByOutTradeNo(String userId, String outTradeNo) {
         log.info("拼团交易-查询未支付营销订单:{} outTradeNo:{}", userId, outTradeNo);
-        return repository.queryMarketPayOrderVOByOutTradeNo(userId, outTradeNo);
+        return repository.queryMarketPayOrderByOutTradeNo(userId, outTradeNo);
     }
 
-    private GroupBuyProgressVO queryGroupBuyProgress(String teamId) {
+    private GroupBuyProgressBO queryGroupBuyProgress(String teamId) {
         log.info("拼团交易-查询拼单进度:{}", teamId);
         return repository.queryGroupBuyProgress(teamId);
     }
@@ -61,14 +61,14 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             throws Exception {
         validateLockRequest(request);
 
-        MarketPayOrderVO existing = queryNoPayMarketPayOrderByOutTradeNo(
+        MarketPayOrderBO existing = queryNoPayMarketPayOrderByOutTradeNo(
                 request.getUserId(), request.getOutTradeNo());
         if (existing != null) {
             return toLockResponse(existing);
         }
 
         if (StringUtils.isNotBlank(request.getTeamId())) {
-            GroupBuyProgressVO progress = queryGroupBuyProgress(request.getTeamId());
+            GroupBuyProgressBO progress = queryGroupBuyProgress(request.getTeamId());
             if (progress != null
                     && progress.getTargetCount() != null
                     && progress.getLockCount() != null
@@ -77,7 +77,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             }
         }
 
-        TrialBalanceVO trial = marketService.indexMarketTrial(MarketProductRequest.builder()
+        TrialBalanceBO trial = marketService.indexMarketTrial(MarketProductRequest.builder()
                 .activityId(request.getActivityId())
                 .userId(request.getUserId())
                 .goodsId(request.getGoodsId())
@@ -88,15 +88,15 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             throw new AppException(ResponseCode.E0007);
         }
 
-        LockMarketPayOrderRequestDTO.NotifyConfigVO notify = request.getNotifyConfigVO();
+        LockMarketPayOrderRequestDTO.NotifyConfig notify = request.getNotifyConfig();
         if (notify == null || StringUtils.isBlank(notify.getNotifyType())
                 || (!"HTTP".equals(notify.getNotifyType()) && !"MQ".equals(notify.getNotifyType()))
                 || ("HTTP".equals(notify.getNotifyType()) && StringUtils.isBlank(notify.getNotifyUrl()))) {
             throw new AppException(ResponseCode.ILLEGAL_PARAMETER);
         }
 
-        GroupBuyActivityDiscountVO discount = trial.getGroupBuyActivityDiscountVO();
-        MarketPayOrderVO result = lockMarketPayOrder(
+        GroupBuyActivityDiscountBO discount = trial.getGroupBuyActivityDiscount();
+        MarketPayOrderBO result = lockMarketPayOrder(
                 request.getUserId(),
                 PayActivity.builder()
                         .teamId(request.getTeamId())
@@ -116,7 +116,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
                         .deductionPrice(trial.getDeductionPrice())
                         .payPrice(trial.getPayPrice())
                         .outTradeNo(request.getOutTradeNo())
-                        .notifyConfigVO(NotifyConfigVO.builder()
+                        .notifyConfig(NotifyConfigBO.builder()
                                 .notifyType(NotifyType.valueOf(notify.getNotifyType()))
                                 .notifyUrl(notify.getNotifyUrl())
                                 .build())
@@ -124,14 +124,14 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         return toLockResponse(result);
     }
 
-    private MarketPayOrderVO lockMarketPayOrder(
+    private MarketPayOrderBO lockMarketPayOrder(
             String userId, PayActivity payActivity, PayDiscount payDiscount)
             throws Exception {
         log.info("拼团交易-锁定营销优惠支付订单:{} activityId:{} goodsId:{}",
                 userId, payActivity.getActivityId(), payDiscount.getGoodsId());
 
-        GroupBuyActivityVO activity =
-                repository.queryGroupBuyActivityVOByActivityId(payActivity.getActivityId());
+        GroupBuyActivityBO activity =
+                repository.queryGroupBuyActivityByActivityId(payActivity.getActivityId());
         checkActivity(activity, payActivity.getActivityId());
 
         Integer userTakeOrderCount = repository.queryOrderCountByActivityId(
@@ -163,13 +163,13 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             throw new AppException(ResponseCode.E0105);
         }
 
-        MarketPayOrderVO order = repository.queryMarketPayOrderVOByOutTradeNo(
+        MarketPayOrderBO order = repository.queryMarketPayOrderByOutTradeNo(
                 request.getUserId(), request.getOutTradeNo());
         if (order == null) {
             throw new AppException(ResponseCode.E0104);
         }
 
-        GroupBuyTeamVO team = repository.queryGroupBuyTeamByTeamId(order.getTeamId());
+        GroupBuyTeamBO team = repository.queryGroupBuyTeamByTeamId(order.getTeamId());
         if (!request.getOutTradeTime().before(team.getValidEndTime())) {
             throw new AppException(ResponseCode.E0106);
         }
@@ -197,11 +197,11 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         return executeNotifyTasks(repository.queryUnExecutedNotifyTaskList(teamId));
     }
 
-    private Map<String, Integer> executeNotifyTasks(List<NotifyTaskVO> tasks) throws Exception {
+    private Map<String, Integer> executeNotifyTasks(List<NotifyTaskBO> tasks) throws Exception {
         int success = 0;
         int retry = 0;
         int error = 0;
-        for (NotifyTaskVO task : tasks) {
+        for (NotifyTaskBO task : tasks) {
             String response = notificationClient.groupBuyNotify(task);
             if (NotifyResult.SUCCESS.getCode().equals(response)) {
                 success += repository.updateNotifyTaskStatusSuccess(task.getTeamId());
@@ -233,7 +233,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         }
     }
 
-    private LockMarketPayOrderResponseDTO toLockResponse(MarketPayOrderVO order) {
+    private LockMarketPayOrderResponseDTO toLockResponse(MarketPayOrderBO order) {
         return LockMarketPayOrderResponseDTO.builder()
                 .orderId(order.getOrderId())
                 .originalPrice(order.getOriginalPrice())
@@ -243,7 +243,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
                 .build();
     }
 
-    private void checkActivity(GroupBuyActivityVO activity, Long activityId) {
+    private void checkActivity(GroupBuyActivityBO activity, Long activityId) {
         if (!ActivityStatus.EFFECTIVE.equals(activity.getStatus())) {
             throw new AppException(ResponseCode.E0101);
         }

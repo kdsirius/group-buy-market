@@ -13,6 +13,12 @@ import com.sirius.mapper.IGroupBuyOrderListDao;
 import com.sirius.mapper.INotifyTaskDao;
 import com.sirius.model.PayActivity;
 import com.sirius.model.PayDiscount;
+import com.sirius.model.bo.GroupBuyActivityBO;
+import com.sirius.model.bo.GroupBuyProgressBO;
+import com.sirius.model.bo.GroupBuyTeamBO;
+import com.sirius.model.bo.MarketPayOrderBO;
+import com.sirius.model.bo.NotifyConfigBO;
+import com.sirius.model.bo.NotifyTaskBO;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.enums.NotifyType;
 import com.sirius.model.enums.TradeOrderStatus;
@@ -20,12 +26,6 @@ import com.sirius.model.po.GroupBuyActivity;
 import com.sirius.model.po.GroupBuyOrder;
 import com.sirius.model.po.GroupBuyOrderList;
 import com.sirius.model.po.NotifyTask;
-import com.sirius.model.vo.GroupBuyActivityVO;
-import com.sirius.model.vo.GroupBuyProgressVO;
-import com.sirius.model.vo.GroupBuyTeamVO;
-import com.sirius.model.vo.MarketPayOrderVO;
-import com.sirius.model.vo.NotifyConfigVO;
-import com.sirius.model.vo.NotifyTaskVO;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,9 +40,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * @author Sirius
- * @description 交易仓储服务
- * @date 2026年09月22日 16:32
+ * 交易仓储服务。
  */
 @Repository
 public class TradeRepository {
@@ -65,18 +63,18 @@ public class TradeRepository {
     @Value("${spring.rabbitmq.config.producer.topic_team_success.routing_key}")
     private String topicTeamSuccess;
 
-    public List<NotifyTaskVO> queryUnExecutedNotifyTaskList() {
-        return toNotifyEntities(notifyTaskDao.queryUnExecutedNotifyTaskList());
+    public List<NotifyTaskBO> queryUnExecutedNotifyTaskList() {
+        return toNotifyTasks(notifyTaskDao.queryUnExecutedNotifyTaskList());
     }
 
-    public List<NotifyTaskVO> queryUnExecutedNotifyTaskList(String teamId) {
-        return toNotifyEntities(notifyTaskDao.queryUnExecutedNotifyTaskByTeamId(teamId));
+    public List<NotifyTaskBO> queryUnExecutedNotifyTaskList(String teamId) {
+        return toNotifyTasks(notifyTaskDao.queryUnExecutedNotifyTaskByTeamId(teamId));
     }
 
     // 两个查询共用映射，避免同一字段在两处漏传。
-    private List<NotifyTaskVO> toNotifyEntities(List<NotifyTask> tasks) {
+    private List<NotifyTaskBO> toNotifyTasks(List<NotifyTask> tasks) {
         return tasks.stream()
-                .map(task -> NotifyTaskVO.builder()
+                .map(task -> NotifyTaskBO.builder()
                         .teamId(task.getTeamId())
                         .notifyType(task.getNotifyType())
                         .notifyMQ(task.getNotifyMQ())
@@ -103,13 +101,13 @@ public class TradeRepository {
         return dccService.isSCBlackIntercept(source, channel);
     }
 
-    public MarketPayOrderVO queryMarketPayOrderVOByOutTradeNo(String userId, String outTradeNo) {
+    public MarketPayOrderBO queryMarketPayOrderByOutTradeNo(String userId, String outTradeNo) {
         GroupBuyOrderList req = new GroupBuyOrderList();
         req.setUserId(userId);
         req.setOutTradeNo(outTradeNo);
         GroupBuyOrderList record = groupBuyOrderListDao.queryGroupBuyOrderRecordByOutTradeNo(req);
         if (null == record) return null;
-        return MarketPayOrderVO.builder()
+        return MarketPayOrderBO.builder()
                 .teamId(record.getTeamId())
                 .orderId(record.getOrderId())
                 .originalPrice(record.getOriginalPrice())
@@ -120,9 +118,9 @@ public class TradeRepository {
     }
 
     @Transactional(timeout = 500)
-    public MarketPayOrderVO lockMarketPayOrder(String userId, PayActivity payActivity,
+    public MarketPayOrderBO lockMarketPayOrder(String userId, PayActivity payActivity,
                                                PayDiscount payDiscount, Integer userTakeOrderCount) {
-        NotifyConfigVO notifyConfigVO = payDiscount.getNotifyConfigVO();
+        NotifyConfigBO notifyConfig = payDiscount.getNotifyConfig();
 
         // 判断是否有团 - teamId为空 -> 新团、teamId不为空 -> 老团
         String teamId = payActivity.getTeamId();
@@ -150,8 +148,8 @@ public class TradeRepository {
                     .lockCount(1)
                     .validStartTime(validStartTime)
                     .validEndTime(validEndTime)
-                    .notifyType(notifyConfigVO.getNotifyType().getCode())
-                    .notifyUrl(notifyConfigVO.getNotifyUrl())
+                    .notifyType(notifyConfig.getNotifyType().getCode())
+                    .notifyUrl(notifyConfig.getNotifyUrl())
                     .build();
 
             // 写入记录
@@ -190,7 +188,7 @@ public class TradeRepository {
             throw new AppException(ResponseCode.INDEX_EXCEPTION);
         }
 
-        return MarketPayOrderVO.builder()
+        return MarketPayOrderBO.builder()
                 .orderId(orderId)
                 .originalPrice(payDiscount.getOriginalPrice())
                 .deductionPrice(payDiscount.getDeductionPrice())
@@ -199,20 +197,20 @@ public class TradeRepository {
                 .build();
     }
 
-    public GroupBuyProgressVO queryGroupBuyProgress(String teamId) {
+    public GroupBuyProgressBO queryGroupBuyProgress(String teamId) {
         GroupBuyOrder groupBuyOrder = groupBuyOrderDao.queryGroupBuyProgress(teamId);
         if (null == groupBuyOrder) return null;
-        return GroupBuyProgressVO.builder()
+        return GroupBuyProgressBO.builder()
                 .targetCount(groupBuyOrder.getTargetCount())
                 .completeCount(groupBuyOrder.getCompleteCount())
                 .lockCount(groupBuyOrder.getLockCount())
                 .build();
     }
 
-    public GroupBuyActivityVO queryGroupBuyActivityVOByActivityId(Long activityId) {
+    public GroupBuyActivityBO queryGroupBuyActivityByActivityId(Long activityId) {
         GroupBuyActivity groupBuyActivity = groupBuyActivityDao.queryGroupBuyActivityByActivityId(activityId);
         if (null == groupBuyActivity) return null;
-        return GroupBuyActivityVO.builder()
+        return GroupBuyActivityBO.builder()
                 .activityId(groupBuyActivity.getActivityId())
                 .activityName(groupBuyActivity.getActivityName())
                 .discountId(groupBuyActivity.getDiscountId())
@@ -236,9 +234,9 @@ public class TradeRepository {
         return groupBuyOrderListDao.queryOrderCountByActivityId(groupBuyOrderListReq);
     }
 
-    public GroupBuyTeamVO queryGroupBuyTeamByTeamId(String teamId) {
+    public GroupBuyTeamBO queryGroupBuyTeamByTeamId(String teamId) {
         GroupBuyOrder groupBuyOrder = groupBuyOrderDao.queryGroupBuyTeamByTeamId(teamId);
-        return GroupBuyTeamVO.builder()
+        return GroupBuyTeamBO.builder()
                 .teamId(groupBuyOrder.getTeamId())
                 .activityId(groupBuyOrder.getActivityId())
                 .targetCount(groupBuyOrder.getTargetCount())
@@ -247,7 +245,7 @@ public class TradeRepository {
                 .status(GroupBuyOrderStatus.valueOf(groupBuyOrder.getStatus()))
                 .validStartTime(groupBuyOrder.getValidStartTime())
                 .validEndTime(groupBuyOrder.getValidEndTime())
-                .notifyConfigVO(NotifyConfigVO.builder()
+                .notifyConfig(NotifyConfigBO.builder()
                         .notifyType(NotifyType.valueOf(groupBuyOrder.getNotifyType()))
                         .notifyMQ(topicTeamSuccess)
                         .notifyUrl(groupBuyOrder.getNotifyUrl())
@@ -256,9 +254,9 @@ public class TradeRepository {
     }
 
     @Transactional(timeout = 500)
-    public boolean settlementMarketPayOrder(String userId, GroupBuyTeamVO groupBuyTeam,
+    public boolean settlementMarketPayOrder(String userId, GroupBuyTeamBO groupBuyTeam,
                                             SettlementMarketPayOrderRequestDTO request) {
-        NotifyConfigVO notifyConfigVO = groupBuyTeam.getNotifyConfigVO();
+        NotifyConfigBO notifyConfig = groupBuyTeam.getNotifyConfig();
         // 1. 更新拼团订单明细状态
         GroupBuyOrderList groupBuyOrderListReq = new GroupBuyOrderList();
         groupBuyOrderListReq.setUserId(userId);
@@ -287,11 +285,11 @@ public class TradeRepository {
             NotifyTask notifyTask = new NotifyTask();
             notifyTask.setActivityId(groupBuyTeam.getActivityId());
             notifyTask.setTeamId(groupBuyTeam.getTeamId());
-            notifyTask.setNotifyType(notifyConfigVO.getNotifyType().getCode());
-            notifyTask.setNotifyMQ(NotifyType.MQ.equals(notifyConfigVO.getNotifyType())
-                    ? notifyConfigVO.getNotifyMQ() : null);
-            notifyTask.setNotifyUrl(NotifyType.HTTP.equals(notifyConfigVO.getNotifyType())
-                    ? notifyConfigVO.getNotifyUrl() : null);
+            notifyTask.setNotifyType(notifyConfig.getNotifyType().getCode());
+            notifyTask.setNotifyMQ(NotifyType.MQ.equals(notifyConfig.getNotifyType())
+                    ? notifyConfig.getNotifyMQ() : null);
+            notifyTask.setNotifyUrl(NotifyType.HTTP.equals(notifyConfig.getNotifyType())
+                    ? notifyConfig.getNotifyUrl() : null);
             notifyTask.setNotifyCount(0);
             notifyTask.setNotifyStatus(0);
             notifyTask.setParameterJson(JSON.toJSONString(new HashMap<String, Object>() {{

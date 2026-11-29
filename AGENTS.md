@@ -9,36 +9,37 @@
 
 ## ② 仓库地图
 
+本仓库与商城对接仓 `../s-pay-mall-market` 均已重构为**单模块 Spring Boot MVC 工程**（不再使用六模块 DDD 分层）：
+
 | 区域 | 职责 / 入口 |
 | --- | --- |
-| `group-buy-market-api` | 外部接口与 DTO |
-| `group-buy-market-app` | 启动、Spring 配置、资源、现有测试 |
-| `group-buy-market-domain` | activity、tag、trade 的业务模型、服务及仓储接口 |
-| `group-buy-market-infrastructure` | 仓储实现、DAO、Redis 等基础设施 |
-| `group-buy-market-trigger` | HTTP 等触发入口 |
-| `group-buy-market-types` | 通用类型与设计模式框架 |
+| `src/main/java/com/sirius/controller` | HTTP 接口入口 |
+| `src/main/java/com/sirius/mq` | MQ 发布器、消息体与消费监听器 |
+| `src/main/java/com/sirius/job` | 定时任务 |
+| `src/main/java/com/sirius/service` | 核心业务服务（含策略计算） |
+| `src/main/java/com/sirius/repository` | 数据访问编排与 PO/模型转换 |
+| `src/main/java/com/sirius/mapper` | MyBatis Mapper 接口（XML 位于 `src/main/resources/mybatis/mapper`） |
+| `src/main/java/com/sirius/client` | 外部服务调用（HTTP/Redis 等客户端） |
+| `src/main/java/com/sirius/model` | 业务模型（`bo` / 根模型）、`dto`、`po`、`enums`（`vo` 仅用于返回给前端的视图对象） |
+| `src/main/java/com/sirius/config` / `common` | Spring 配置、公共异常与响应码 |
 | `docs/study` | 带练教程；写作前读取当地 `AGENTS.md` |
 | `docs/learning-guide.md` | 学习进度唯一记录；每次授课、验收、续课前读取 |
 | `docs/branch-map.md` | 作者学习顺序及参考分支；定位章节时读取 |
 | `docs/orgin-tutorial/AGENTS.md` | 原始教程索引；备课时据此读取对应原文 |
-| `reference` | 只读成熟实现；进入前读取当地 `AGENTS.md` |
+| `reference` | 只读历史参考（原课程 DDD 实现）；进入前读取当地 `AGENTS.md` |
 
 `reference/` 被现有 `.gitignore` 整体排除，其 `AGENTS.md` 仅本地生效；跨环境时仍以本文件的只读规则为底线，不为跟踪该文件自动修改忽略规则。
 
-以下箭头表示编译依赖，不是运行时调用顺序。沿用现有 POM，不因教学另建分层：
+分层调用方向沿用经典 MVC 边界，避免反向依赖或绕层写表：
 
 ```mermaid
 flowchart TD
-    app[group-buy-market-app] --> trigger[group-buy-market-trigger]
-    app --> infra[group-buy-market-infrastructure]
-    trigger --> domain[group-buy-market-domain]
-    trigger --> api[group-buy-market-api]
-    trigger --> types[group-buy-market-types]
-    infra --> domain
-    domain --> types
+    entry["controller / mq / job"] --> service["service"]
+    service --> repo["repository / client"]
+    repo --> mapper["mapper / model"]
 ```
 
-禁止新增 domain 对 infrastructure、trigger、app 的反向依赖。领域通过自己定义的仓储接口使用基础设施。
+触发入口（`controller` / `mq.listener` / `job`）不直接注入 DAO 绕过 `service` 写表；`repository` / `mapper` 不反向依赖 `controller` 或 `service`。
 
 ## ③ 工作模式
 
@@ -54,7 +55,8 @@ flowchart TD
 ## ④ 硬性规则
 
 - 学习指南统一记录教学目标、章节边界、欠账和验收状态；其他索引与记忆只作指针，不另记一份进度。
-- 先读用户真实文件再讲签名、路径与行为；以对应章节分支为准，不能把参考 master 的后续能力算到当前节。
+- **架构落地原则（第 32 节起生效）**：原课程及 `reference/` 采用多模块 DDD 架构，当前两仓库均已重构为单模块 MVC 架构。后续备课与写教程**只借鉴原教程（`docs/orgin-tutorial/`）的业务内容和每节新增功能点**，不再借鉴或照搬原 DDD 项目的分层结构、事件壳子与代码写法；所有方案均按当前 MVC 架构简洁落地。模型命名严格遵守 MVC 语义：`PO` 对应表记录，`BO`/业务模型用于服务与仓储内部流转，`DTO` 用于接口/MQ 传输（嵌套子类用纯名词，不带 `VO` 后缀），`VO` 仅指返回给前端展示的视图对象。
+- 先读用户真实文件再讲签名、路径与行为；以当前章节功能边界为准，不能把后续章节能力提前带入当前节。
 - 章节命名及参考映射与原教程一一对应，默认按作者学习序号推进，不按小节号重排；用户明确确认的学习顺序调整以 `docs/learning-guide.md` 为准，不能用默认顺序覆盖该决定。
 - 用户以 IDEA 读现有代码为主；卡住的机制另做小练习，不重抄整个项目。Java、Spring 基础随用随补。
 - 每次只交付当前节；业务、库表、分层、模式、并发和事务都需结合具体场景讲清，不能只罗列类名。
@@ -64,9 +66,8 @@ flowchart TD
 ## ⑤ 验证
 
 - 汇报区分：通过 / 失败 / 跳过 / 未运行；测试条数必须来自实际输出。历史完成不等于本轮已验收。
-- 在仓库外复制六模块和根 POM 再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
+- 在仓库外复制当前单模块工程（`pom.xml` 与 `src/`）再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
 - 截至本轮备课，根 POM 目标为 Java 8；终端默认 Java 为 21。优先选本机已有 JDK 8，与 IDEA 的 Project SDK、运行 JRE、Maven Runner JRE 分别核对。
-- `group-buy-market-app/pom.xml` 硬编码了 `skipTests=true`，`package` 成功不能证明测试执行；是否覆盖成功须看测试方法、数量及报告，不能仅凭参数推断。
 
 在副本根目录使用的构建命令：
 
@@ -74,7 +75,7 @@ flowchart TD
 mvn -o -DskipTests package
 ```
 
-判据：六模块及父工程均为 SUCCESS，最终 BUILD SUCCESS；本命令明确跳过测试，不计为测试通过。实测记录见当前复习课的“验证记录”；离线依赖不足时如实记录，不自动安装或改配置。
+判据：工程构建 `BUILD SUCCESS`；本命令明确跳过测试，不计为测试通过。离线依赖不足时如实记录，不自动安装或改配置。
 
 IDEA 验证：在确认独立测试数据后，选择教程指定的单个测试方法 Debug；记录输入、分支、结果与库表前后变化。不要直接运行整个 app 测试包，部分方法会写真实数据库、变更动态开关或持续等待。
 

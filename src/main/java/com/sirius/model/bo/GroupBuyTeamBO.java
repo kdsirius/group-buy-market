@@ -1,6 +1,5 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
-import com.sirius.model.vo.NotifyConfigVO;
 import com.sirius.common.enums.GroupBuyOrderStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -10,15 +9,13 @@ import lombok.NoArgsConstructor;
 import java.util.Date;
 
 /**
- * @author Sirius
- * @description 拼团组队实体对象
- * @date 2026年09月25日 14:43
+ * 拼团组队业务对象。
  */
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class GroupBuyTeamVO {
+public class GroupBuyTeamBO {
 
     /** 拼单组队ID */
     private String teamId;
@@ -37,6 +34,6 @@ public class GroupBuyTeamVO {
     /** 开团时保存的团有效结束时间 */
     private Date validEndTime;
     /** 锁单时约定的完成通知配置。 */
-    private NotifyConfigVO notifyConfigVO;
+    private NotifyConfigBO notifyConfig;
 
 }

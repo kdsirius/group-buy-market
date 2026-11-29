@@ -2,13 +2,14 @@ package com.sirius.service.market.impl;
 
 import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
+import com.sirius.model.bo.SCSkuActivityBO;
+import com.sirius.model.bo.SkuBO;
+import com.sirius.model.bo.TeamStatisticBO;
+import com.sirius.model.bo.TrialBalanceBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
 import com.sirius.model.dto.request.MarketProductRequest;
-import com.sirius.model.vo.TrialBalanceVO;
-import com.sirius.model.vo.UserGroupBuyOrderDetailVO;
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
-import com.sirius.model.vo.SkuVO;
 import com.sirius.model.enums.TagScope;
-import com.sirius.model.vo.TeamStatisticVO;
 import com.sirius.repository.ActivityRepository;
 import com.sirius.service.market.IMarketService;
 import com.sirius.service.market.discount.IDiscountCalculateService;
@@ -40,17 +41,17 @@ public class MarketServiceImpl implements IMarketService {
     private Map<String, IDiscountCalculateService> discountCalculateServiceMap;
 
     @Override
-    public List<UserGroupBuyOrderDetailVO> queryInProgressUserGroupBuyOrderDetailList(
+    public List<UserGroupBuyOrderDetailBO> queryInProgressUserGroupBuyOrderDetailList(
             Long activityId, String userId, Integer ownerCount, Integer randomCount) {
-        Map<String, UserGroupBuyOrderDetailVO> teams = new LinkedHashMap<>();
+        Map<String, UserGroupBuyOrderDetailBO> teams = new LinkedHashMap<>();
         if (ownerCount > 0) {
-            for (UserGroupBuyOrderDetailVO team :
+            for (UserGroupBuyOrderDetailBO team :
                     repository.queryInProgressUserGroupBuyOrderDetailListByOwner(activityId, userId, ownerCount)) {
                 teams.putIfAbsent(team.getTeamId(), team);
             }
         }
         if (randomCount > 0) {
-            for (UserGroupBuyOrderDetailVO team :
+            for (UserGroupBuyOrderDetailBO team :
                     repository.queryInProgressUserGroupBuyOrderDetailListByRandom(activityId, userId, randomCount)) {
                 teams.putIfAbsent(team.getTeamId(), team);
             }
@@ -59,12 +60,12 @@ public class MarketServiceImpl implements IMarketService {
     }
 
     @Override
-    public TeamStatisticVO queryTeamStatisticByActivityId(Long activityId) {
+    public TeamStatisticBO queryTeamStatisticByActivityId(Long activityId) {
         return repository.queryTeamStatisticByActivityId(activityId);
     }
 
     @Override
-    public TrialBalanceVO indexMarketTrial(MarketProductRequest request) throws Exception {
+    public TrialBalanceBO indexMarketTrial(MarketProductRequest request) throws Exception {
         validateRequest(request);
 
         if (repository.downgradeSwitch()) {
@@ -75,8 +76,8 @@ public class MarketServiceImpl implements IMarketService {
         }
 
         MarketData marketData = queryMarketData(request);
-        GroupBuyActivityDiscountVO activityDiscount = marketData.activityDiscount;
-        SkuVO sku = marketData.sku;
+        GroupBuyActivityDiscountBO activityDiscount = marketData.activityDiscount;
+        SkuBO sku = marketData.sku;
         if (activityDiscount == null || sku == null || activityDiscount.getGroupBuyDiscount() == null) {
             throw new AppException(ResponseCode.E0002.getCode(), ResponseCode.E0002.getInfo());
         }
@@ -103,7 +104,7 @@ public class MarketServiceImpl implements IMarketService {
         visible = visible || inTagRange;
         enable = enable || inTagRange;
 
-        return TrialBalanceVO.builder()
+        return TrialBalanceBO.builder()
                 .goodsId(sku.getGoodsId())
                 .goodsName(sku.getGoodsName())
                 .originalPrice(sku.getOriginalPrice())
@@ -114,7 +115,7 @@ public class MarketServiceImpl implements IMarketService {
                 .endTime(activityDiscount.getEndTime())
                 .isVisible(visible)
                 .isEnable(enable)
-                .groupBuyActivityDiscountVO(activityDiscount)
+                .groupBuyActivityDiscount(activityDiscount)
                 .build();
     }
 
@@ -129,9 +130,9 @@ public class MarketServiceImpl implements IMarketService {
     }
 
     private MarketData queryMarketData(MarketProductRequest request) throws Exception {
-        Future<GroupBuyActivityDiscountVO> activityFuture = threadPoolExecutor.submit(
+        Future<GroupBuyActivityDiscountBO> activityFuture = threadPoolExecutor.submit(
                 () -> queryActivityDiscount(request));
-        Future<SkuVO> skuFuture = threadPoolExecutor.submit(
+        Future<SkuBO> skuFuture = threadPoolExecutor.submit(
                 () -> repository.querySkuByGoodsId(request.getGoodsId()));
 
         return new MarketData(
@@ -139,10 +140,10 @@ public class MarketServiceImpl implements IMarketService {
                 skuFuture.get(500L, TimeUnit.MINUTES));
     }
 
-    private GroupBuyActivityDiscountVO queryActivityDiscount(MarketProductRequest request) {
+    private GroupBuyActivityDiscountBO queryActivityDiscount(MarketProductRequest request) {
         Long activityId = request.getActivityId();
         if (activityId == null) {
-            com.sirius.model.vo.SCSkuActivityVO skuActivity =
+            SCSkuActivityBO skuActivity =
                     repository.querySCSkuActivityBySCGoodsId(
                             request.getSource(), request.getChannel(), request.getGoodsId());
             if (skuActivity == null) {
@@ -150,14 +151,14 @@ public class MarketServiceImpl implements IMarketService {
             }
             activityId = skuActivity.getActivityId();
         }
-        return repository.queryGroupBuyActivityDiscountVO(activityId);
+        return repository.queryGroupBuyActivityDiscount(activityId);
     }
 
     private static class MarketData {
-        private final GroupBuyActivityDiscountVO activityDiscount;
-        private final SkuVO sku;
+        private final GroupBuyActivityDiscountBO activityDiscount;
+        private final SkuBO sku;
 
-        private MarketData(GroupBuyActivityDiscountVO activityDiscount, SkuVO sku) {
+        private MarketData(GroupBuyActivityDiscountBO activityDiscount, SkuBO sku) {
             this.activityDiscount = activityDiscount;
             this.sku = sku;
         }

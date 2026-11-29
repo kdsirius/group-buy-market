@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import com.sirius.model.enums.TradeOrderStatus;
 import lombok.AllArgsConstructor;
@@ -15,7 +15,7 @@ import java.math.BigDecimal;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class MarketPayOrderVO {
+public class MarketPayOrderBO {
 
     /** 拼单组队ID */
     private String teamId;

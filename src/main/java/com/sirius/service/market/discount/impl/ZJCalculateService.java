@@ -1,6 +1,6 @@
 package com.sirius.service.market.discount.impl;
 
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
 import com.sirius.service.market.discount.AbstractDiscountCalculateService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,7 +16,7 @@ import java.math.BigDecimal;
 @Service("ZJ")
 public class ZJCalculateService extends AbstractDiscountCalculateService {
     @Override
-    protected BigDecimal doCalculate(BigDecimal originalPrice, GroupBuyActivityDiscountVO.GroupBuyDiscount groupBuyDiscount) {
+    protected BigDecimal doCalculate(BigDecimal originalPrice, GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount) {
         log.info("优惠策略折扣计算:{}", groupBuyDiscount.getDiscountType().getCode());
 
         //折扣表达式 - 为扣减金额

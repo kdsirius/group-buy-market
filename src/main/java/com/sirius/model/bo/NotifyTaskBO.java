@@ -1,5 +1,4 @@
-package com.sirius.model.vo;
-
+package com.sirius.model.bo;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,7 +12,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class NotifyTaskVO {
+public class NotifyTaskBO {
     private String teamId;
     private String notifyType;
     private String notifyMQ;

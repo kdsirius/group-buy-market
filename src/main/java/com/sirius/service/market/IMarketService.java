@@ -1,17 +1,17 @@
 package com.sirius.service.market;
 
-import com.sirius.model.vo.TrialBalanceVO;
-import com.sirius.model.vo.UserGroupBuyOrderDetailVO;
-import com.sirius.model.vo.TeamStatisticVO;
+import com.sirius.model.bo.TrialBalanceBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
+import com.sirius.model.bo.TeamStatisticBO;
 
 import java.util.List;
 
 public interface IMarketService {
 
-    List<UserGroupBuyOrderDetailVO> queryInProgressUserGroupBuyOrderDetailList(
+    List<UserGroupBuyOrderDetailBO> queryInProgressUserGroupBuyOrderDetailList(
             Long activityId, String userId, Integer ownerCount, Integer randomCount);
 
-    TeamStatisticVO queryTeamStatisticByActivityId(Long activityId);
+    TeamStatisticBO queryTeamStatisticByActivityId(Long activityId);
 
-    TrialBalanceVO indexMarketTrial(com.sirius.model.dto.request.MarketProductRequest request) throws Exception;
+    TrialBalanceBO indexMarketTrial(com.sirius.model.dto.request.MarketProductRequest request) throws Exception;
 }

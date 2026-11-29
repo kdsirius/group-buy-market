@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -8,15 +8,13 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 
 /**
- * @author Sirius
- * @description 商品信息
- * @date 2026年09月19日 10:31
+ * 商品信息业务对象。
  */
 @Getter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class SkuVO {
+public class SkuBO {
 
     /** 商品ID */
     private String goodsId;

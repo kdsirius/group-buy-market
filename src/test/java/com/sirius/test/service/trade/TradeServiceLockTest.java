@@ -44,11 +44,12 @@ public class TradeServiceLockTest {
         request.setChannel(channel);
         request.setOutTradeNo(outTradeNo);
 
-        LockMarketPayOrderRequestDTO.NotifyConfigVO notifyConfig =
-                new LockMarketPayOrderRequestDTO.NotifyConfigVO();
-        notifyConfig.setNotifyType("HTTP");
-        notifyConfig.setNotifyUrl("http://127.0.0.1:8091/api/v1/test/group_buy_notify");
-        request.setNotifyConfigVO(notifyConfig);
+        LockMarketPayOrderRequestDTO.NotifyConfig notifyConfig =
+                LockMarketPayOrderRequestDTO.NotifyConfig.builder()
+                        .notifyType("HTTP")
+                        .notifyUrl("http://127.0.0.1:8091/api/v1/test/group_buy_notify")
+                        .build();
+        request.setNotifyConfig(notifyConfig);
 
         LockMarketPayOrderResponseDTO result = tradeService.lockMarketPayOrder(request);
         log.info("测试结果:{}", JSON.toJSONString(result));

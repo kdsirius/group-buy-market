@@ -3,7 +3,7 @@ package com.sirius.client;
 import com.sirius.client.redis.IRedisService;
 import com.sirius.common.enums.NotifyResult;
 import com.sirius.model.enums.NotifyType;
-import com.sirius.model.vo.NotifyTaskVO;
+import com.sirius.model.bo.NotifyTaskBO;
 import com.sirius.mq.publisher.RabbitMessagePublisher;
 import org.redisson.api.RLock;
 import org.springframework.stereotype.Service;
@@ -24,7 +24,7 @@ public class GroupBuyNotificationClient implements IGroupBuyNotificationClient {
     private RabbitMessagePublisher publisher;
 
     @Override
-    public String groupBuyNotify(NotifyTaskVO task) throws Exception {
+    public String groupBuyNotify(NotifyTaskBO task) throws Exception {
         RLock lock = redisService.getLock(task.lockKey());
         boolean acquired = false;
 

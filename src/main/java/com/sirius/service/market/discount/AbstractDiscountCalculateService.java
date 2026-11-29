@@ -2,7 +2,7 @@ package com.sirius.service.market.discount;
 
 import com.sirius.repository.ActivityRepository;
 import com.sirius.model.enums.DiscountTypeEnum;
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Resource;
@@ -20,7 +20,7 @@ public abstract class AbstractDiscountCalculateService implements IDiscountCalcu
     private ActivityRepository repository;
 
     @Override
-    public BigDecimal calculate(String userId, BigDecimal originalPrice, GroupBuyActivityDiscountVO.GroupBuyDiscount groupBuyDiscount) {
+    public BigDecimal calculate(String userId, BigDecimal originalPrice, GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount) {
         //1.人群标签过滤
         if (DiscountTypeEnum.TAG.equals(groupBuyDiscount.getDiscountType())) {
             boolean isCrowdRange = filterTagId(userId, groupBuyDiscount.getTagId());
@@ -38,5 +38,5 @@ public abstract class AbstractDiscountCalculateService implements IDiscountCalcu
         return repository.isTagCrowdRange(tagId, userId);
     }
 
-    protected abstract BigDecimal doCalculate(BigDecimal originalPrice, GroupBuyActivityDiscountVO.GroupBuyDiscount groupBuyDiscount);
+    protected abstract BigDecimal doCalculate(BigDecimal originalPrice, GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount);
 }

@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -7,11 +7,14 @@ import lombok.NoArgsConstructor;
 
 import java.util.Date;
 
+/**
+ * 用户进行中拼团明细业务对象。
+ */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class UserGroupBuyOrderDetailVO {
+public class UserGroupBuyOrderDetailBO {
     private String userId;
     private String teamId;
     private Long activityId;

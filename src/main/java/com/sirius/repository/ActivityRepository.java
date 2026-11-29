@@ -1,15 +1,25 @@
 package com.sirius.repository;
 
-import com.sirius.model.vo.UserGroupBuyOrderDetailVO;
-import com.sirius.model.enums.*;
-import com.sirius.model.vo.*;
-import com.sirius.mapper.*;
-import com.sirius.model.dto.request.*;
-import com.sirius.model.dto.response.*;
-import com.sirius.model.po.*;
-import com.sirius.model.vo.*;
-import com.sirius.config.dcc.DCCService;
 import com.sirius.client.redis.IRedisService;
+import com.sirius.config.dcc.DCCService;
+import com.sirius.mapper.IGroupBuyActivityDao;
+import com.sirius.mapper.IGroupBuyDiscountDao;
+import com.sirius.mapper.IGroupBuyOrderDao;
+import com.sirius.mapper.IGroupBuyOrderListDao;
+import com.sirius.mapper.ISCSkuActivityDao;
+import com.sirius.mapper.ISkuDao;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
+import com.sirius.model.bo.SCSkuActivityBO;
+import com.sirius.model.bo.SkuBO;
+import com.sirius.model.bo.TeamStatisticBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
+import com.sirius.model.enums.DiscountTypeEnum;
+import com.sirius.model.po.GroupBuyActivity;
+import com.sirius.model.po.GroupBuyDiscount;
+import com.sirius.model.po.GroupBuyOrder;
+import com.sirius.model.po.GroupBuyOrderList;
+import com.sirius.model.po.SCSkuActivity;
+import com.sirius.model.po.Sku;
 import org.redisson.api.RBitSet;
 import org.springframework.stereotype.Repository;
 
@@ -18,9 +28,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * @author Sirius
- * @description 活动仓储
- * @date 2026年09月19日 13:36
+ * 活动仓储服务。
  */
 @Repository
 public class ActivityRepository {
@@ -48,8 +56,8 @@ public class ActivityRepository {
     @Resource
     IGroupBuyOrderDao groupBuyOrderDao;
 
-    public List<UserGroupBuyOrderDetailVO> queryInProgressUserGroupBuyOrderDetailListByOwner(Long activityId,
-                                                                                                 String userId, Integer ownerCount) {
+    public List<UserGroupBuyOrderDetailBO> queryInProgressUserGroupBuyOrderDetailListByOwner(Long activityId,
+                                                                                             String userId, Integer ownerCount) {
         GroupBuyOrderList request = new GroupBuyOrderList();
         request.setActivityId(activityId);
         request.setUserId(userId);
@@ -57,8 +65,7 @@ public class ActivityRepository {
         return assembleTeams(groupBuyOrderListDao.queryInProgressUserGroupBuyOrderDetailListByUserId(request));
     }
 
-
-    public List<UserGroupBuyOrderDetailVO> queryInProgressUserGroupBuyOrderDetailListByRandom(Long activityId, String userId, Integer randomCount) {
+    public List<UserGroupBuyOrderDetailBO> queryInProgressUserGroupBuyOrderDetailListByRandom(Long activityId, String userId, Integer randomCount) {
         GroupBuyOrderList request = new GroupBuyOrderList();
         request.setActivityId(activityId);
         request.setUserId(userId);
@@ -72,20 +79,20 @@ public class ActivityRepository {
         return assembleTeams(rows);
     }
 
-    private List<UserGroupBuyOrderDetailVO> assembleTeams(List<GroupBuyOrderList> rows) {
+    private List<UserGroupBuyOrderDetailBO> assembleTeams(List<GroupBuyOrderList> rows) {
         // 无候选就结束，否则批量SQL会出现IN ()。MyBatis的列表查询无结果返回空List。
         if (rows.isEmpty()) return Collections.emptyList();
         Set<String> ids = rows.stream().map(GroupBuyOrderList::getTeamId).collect(Collectors.toSet());
         Map<String, GroupBuyOrder> teams = groupBuyOrderDao.queryGroupBuyProgressByTeamIds(ids)
                 .stream().collect(Collectors.toMap(GroupBuyOrder::getTeamId, team -> team));
-        List<UserGroupBuyOrderDetailVO> result = new ArrayList<>();
+        List<UserGroupBuyOrderDetailBO> result = new ArrayList<>();
         for (GroupBuyOrderList row : rows) {
             GroupBuyOrder team = teams.get(row.getTeamId());
             // 两次查询间团可能已满或截止，以第二次查到的可展示团为准。
             if (team == null) continue;
-            result.add(UserGroupBuyOrderDetailVO.builder()
+            result.add(UserGroupBuyOrderDetailBO.builder()
                     .userId(row.getUserId()).teamId(team.getTeamId()).activityId(team.getActivityId())
-                    // SQL 已查到完成量，这里必须继续传给领域实体，首页才能返回。
+                    // SQL 已查到完成量，这里必须继续传给业务对象，首页才能返回。
                     .targetCount(team.getTargetCount())
                     .completeCount(team.getCompleteCount())
                     .lockCount(team.getLockCount()).validStartTime(team.getValidStartTime())
@@ -95,8 +102,8 @@ public class ActivityRepository {
         return result;
     }
 
-    public TeamStatisticVO queryTeamStatisticByActivityId(Long activityId) {
-        return TeamStatisticVO.builder()
+    public TeamStatisticBO queryTeamStatisticByActivityId(Long activityId) {
+        return TeamStatisticBO.builder()
                 .allTeamCount(groupBuyOrderDao.queryAllTeamCount(activityId))
                 .allTeamCompleteCount(groupBuyOrderDao.queryAllTeamCompleteCount(activityId))
                 .allTeamUserCount(groupBuyOrderDao.queryAllUserCount(activityId))
@@ -110,7 +117,7 @@ public class ActivityRepository {
         return bitSet.get(redisService.getIndexFromUserId(userId));
     }
 
-    public SCSkuActivityVO querySCSkuActivityBySCGoodsId(String source, String channel, String goodsId) {
+    public SCSkuActivityBO querySCSkuActivityBySCGoodsId(String source, String channel, String goodsId) {
         SCSkuActivity scSkuActivityReq = new SCSkuActivity();
         scSkuActivityReq.setSource(source);
         scSkuActivityReq.setChannel(channel);
@@ -119,7 +126,7 @@ public class ActivityRepository {
         SCSkuActivity scSkuActivityRes = scSkuActivityDao.querySCSkuActivityBySCGoodsId(scSkuActivityReq);
         if (scSkuActivityRes == null) return null;
 
-        return SCSkuActivityVO.builder()
+        return SCSkuActivityBO.builder()
                 .source(scSkuActivityRes.getSource())
                 .chanel(scSkuActivityRes.getChannel())
                 .activityId(scSkuActivityRes.getActivityId())
@@ -127,7 +134,7 @@ public class ActivityRepository {
                 .build();
     }
 
-    public GroupBuyActivityDiscountVO queryGroupBuyActivityDiscountVO(Long activityId) {
+    public GroupBuyActivityDiscountBO queryGroupBuyActivityDiscount(Long activityId) {
         GroupBuyActivity groupBuyActivityRes = groupBuyActivityDao.queryValidGroupBuyActivityByActivityId(activityId);
         if (groupBuyActivityRes == null) return null;
 
@@ -135,7 +142,7 @@ public class ActivityRepository {
         GroupBuyDiscount groupBuyDiscountRes = groupBuyDiscountDao.queryGroupBuyActivityDiscountByDiscountId(discountId);
         if (groupBuyDiscountRes == null) return null;
 
-        GroupBuyActivityDiscountVO.GroupBuyDiscount groupBuyDiscountVO = GroupBuyActivityDiscountVO.GroupBuyDiscount.builder()
+        GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount = GroupBuyActivityDiscountBO.GroupBuyDiscount.builder()
                 .discountName(groupBuyDiscountRes.getDiscountName())
                 .discountDesc(groupBuyDiscountRes.getDiscountDesc())
                 .discountType(DiscountTypeEnum.get(groupBuyDiscountRes.getDiscountType()))
@@ -144,10 +151,10 @@ public class ActivityRepository {
                 .tagId(groupBuyDiscountRes.getTagId())
                 .build();
 
-        return GroupBuyActivityDiscountVO.builder()
+        return GroupBuyActivityDiscountBO.builder()
                 .activityId(groupBuyActivityRes.getActivityId())
                 .activityName(groupBuyActivityRes.getActivityName())
-                .groupBuyDiscount(groupBuyDiscountVO)
+                .groupBuyDiscount(groupBuyDiscount)
                 .groupType(groupBuyActivityRes.getGroupType())
                 .takeLimitCount(groupBuyActivityRes.getTakeLimitCount())
                 .target(groupBuyActivityRes.getTarget())
@@ -160,10 +167,10 @@ public class ActivityRepository {
                 .build();
     }
 
-    public SkuVO querySkuByGoodsId(String goodsId) {
+    public SkuBO querySkuByGoodsId(String goodsId) {
         Sku sku = skuDao.querySkuByGoodsId(goodsId);
         if (sku == null) return null;
-        return SkuVO.builder()
+        return SkuBO.builder()
                 .goodsId(goodsId)
                 .goodsName(sku.getGoodsName())
                 .originalPrice(sku.getOriginalPrice())

@@ -1,7 +1,8 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
-import com.sirius.model.enums.*;
 import com.sirius.common.Constants;
+import com.sirius.model.enums.DiscountTypeEnum;
+import com.sirius.model.enums.TagScope;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -12,15 +13,13 @@ import java.util.Date;
 import java.util.Objects;
 
 /**
- * @author Sirius
- * @description 拼团活动营销配置值对象
- * @date 2026年09月19日 10:31
+ * 拼团活动营销配置业务对象。
  */
 @Getter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class GroupBuyActivityDiscountVO {
+public class GroupBuyActivityDiscountBO {
 
     /** 活动ID */
     private Long activityId;
@@ -54,24 +53,24 @@ public class GroupBuyActivityDiscountVO {
     private String tagScope;
 
     /**
-     *  可见限制
+     * 可见限制
      */
-    public boolean isVisible(){
+    public boolean isVisible() {
         if (StringUtils.isBlank(this.tagScope)) return TagScope.VISIBLE.getAllow();
         String[] split = this.tagScope.split(Constants.SPLIT);
-        if (split.length > 0 && Objects.equals(split[0],"1") && StringUtils.isNoneBlank(split[0])){
+        if (split.length > 0 && Objects.equals(split[0], "1") && StringUtils.isNoneBlank(split[0])) {
             return TagScope.VISIBLE.getRefuse();
         }
         return TagScope.VISIBLE.getAllow();
     }
 
     /**
-     *  参与限制
+     * 参与限制
      */
-    public boolean isEnable(){
+    public boolean isEnable() {
         if (StringUtils.isBlank(this.tagScope)) return TagScope.ENABLE.getAllow();
         String[] split = this.tagScope.split(Constants.SPLIT);
-        if (split.length == 2 && Objects.equals(split[1],"2") && StringUtils.isNoneBlank(split[1])){
+        if (split.length == 2 && Objects.equals(split[1], "2") && StringUtils.isNoneBlank(split[1])) {
             return TagScope.ENABLE.getRefuse();
         }
         return TagScope.ENABLE.getAllow();

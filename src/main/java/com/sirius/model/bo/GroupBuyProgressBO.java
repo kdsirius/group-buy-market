@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -6,15 +6,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * @author Sirius
- * @description 拼团进度值对象
- * @date 2026年09月22日 16:41
+ * 拼团进度业务对象。
  */
 @Getter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class GroupBuyProgressVO {
+public class GroupBuyProgressBO {
 
     /** 目标数量 */
     private Integer targetCount;

@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import com.sirius.common.enums.ActivityStatus;
 import lombok.AllArgsConstructor;
@@ -9,15 +9,13 @@ import lombok.NoArgsConstructor;
 import java.util.Date;
 
 /**
- * @author Sirius
- * @description 拼团活动实体对象
- * @date 2026年09月24日 18:56
+ * 拼团活动业务对象。
  */
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class GroupBuyActivityVO {
+public class GroupBuyActivityBO {
 
     /** 活动ID */
     private Long activityId;

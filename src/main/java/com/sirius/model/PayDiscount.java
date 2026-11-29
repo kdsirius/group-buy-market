@@ -1,6 +1,6 @@
 package com.sirius.model;
 
-import com.sirius.model.vo.NotifyConfigVO;
+import com.sirius.model.bo.NotifyConfigBO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -34,6 +34,6 @@ public class PayDiscount {
     /** 外部交易单号-确保外部调用唯一幂等 */
     private String outTradeNo;
     /** 开团时约定的通知配置 */
-    private NotifyConfigVO notifyConfigVO;
+    private NotifyConfigBO notifyConfig;
 
 }

@@ -1,4 +1,4 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -6,15 +6,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * @author Sirius
- * @description 渠道商品活动配置值对象
- * @date 2026年09月20日 11:15
+ * 渠道商品活动配置业务对象。
  */
 @Getter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class SCSkuActivityVO {
+public class SCSkuActivityBO {
 
     /** 渠道 */
     private String source;

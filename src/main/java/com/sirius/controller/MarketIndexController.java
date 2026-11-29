@@ -4,9 +4,9 @@ import com.sirius.model.dto.request.GoodsMarketRequest;
 import com.sirius.model.dto.response.GoodsMarketResponseDTO;
 import com.sirius.model.dto.response.Response;
 import com.sirius.model.dto.request.MarketProductRequest;
-import com.sirius.model.vo.TrialBalanceVO;
-import com.sirius.model.vo.UserGroupBuyOrderDetailVO;
-import com.sirius.model.vo.TeamStatisticVO;
+import com.sirius.model.bo.TrialBalanceBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
+import com.sirius.model.bo.TeamStatisticBO;
 import com.sirius.service.market.IMarketService;
 import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
@@ -43,22 +43,22 @@ public class MarketIndexController {
         }
 
         try {
-            TrialBalanceVO trial = indexGroupBuyMarketService.indexMarketTrial(MarketProductRequest.builder()
+            TrialBalanceBO trial = indexGroupBuyMarketService.indexMarketTrial(MarketProductRequest.builder()
                     .userId(request.getUserId())
                     .goodsId(request.getGoodsId())
                     .source(request.getSource())
                     .channel(request.getChannel()).build());
 
-            Long activityId = trial.getGroupBuyActivityDiscountVO().getActivityId();
-            List<UserGroupBuyOrderDetailVO> details = indexGroupBuyMarketService
+            Long activityId = trial.getGroupBuyActivityDiscount().getActivityId();
+            List<UserGroupBuyOrderDetailBO> details = indexGroupBuyMarketService
                     .queryInProgressUserGroupBuyOrderDetailList(activityId, request.getUserId(), 1, 2);
-            TeamStatisticVO statistic =
+            TeamStatisticBO statistic =
                     indexGroupBuyMarketService.queryTeamStatisticByActivityId(activityId);
 
             // 同一次响应用同一个now算倒计时，DTO不泄露完整活动/折扣配置。
             Date now = new Date();
             List<GoodsMarketResponseDTO.Team> teams = new ArrayList<>();
-            for (UserGroupBuyOrderDetailVO detail : details) {
+            for (UserGroupBuyOrderDetailBO detail : details) {
                 teams.add(GoodsMarketResponseDTO.Team.builder()
                         .userId(detail.getUserId()).teamId(detail.getTeamId()).activityId(detail.getActivityId())
                         .targetCount(detail.getTargetCount()).completeCount(detail.getCompleteCount()).lockCount(detail.getLockCount())

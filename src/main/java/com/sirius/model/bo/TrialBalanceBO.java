@@ -1,6 +1,5 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -10,13 +9,13 @@ import java.math.BigDecimal;
 import java.util.Date;
 
 /**
- * 试算结果实体对象
+ * 试算结果业务对象。
  */
 @Data
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class TrialBalanceVO {
+public class TrialBalanceBO {
 
     /** 商品ID */
     private String goodsId;
@@ -40,6 +39,6 @@ public class TrialBalanceVO {
     private Boolean isEnable;
 
     /** 活动配置信息 */
-    private GroupBuyActivityDiscountVO groupBuyActivityDiscountVO;
+    private GroupBuyActivityDiscountBO groupBuyActivityDiscount;
 
 }

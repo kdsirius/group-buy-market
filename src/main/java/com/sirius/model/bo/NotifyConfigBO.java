@@ -1,6 +1,6 @@
-package com.sirius.model.vo;
+package com.sirius.model.bo;
 
-import com.sirius.model.enums.*;
+import com.sirius.model.enums.NotifyType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class NotifyConfigVO {
+public class NotifyConfigBO {
     /** HTTP 或 MQ。 */
     private NotifyType notifyType;
     /** 服务端固定的 MQ 路由键。 */

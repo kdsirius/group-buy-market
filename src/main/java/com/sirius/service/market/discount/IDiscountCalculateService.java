@@ -1,6 +1,6 @@
 package com.sirius.service.market.discount;
 
-import com.sirius.model.vo.GroupBuyActivityDiscountVO;
+import com.sirius.model.bo.GroupBuyActivityDiscountBO;
 
 import java.math.BigDecimal;
 
@@ -18,5 +18,5 @@ public interface IDiscountCalculateService {
      * @param groupBuyDiscount 折扣计划配置
      * @return 商品优惠价格
      */
-    BigDecimal calculate(String userId, BigDecimal originalPrice, GroupBuyActivityDiscountVO.GroupBuyDiscount groupBuyDiscount);
+    BigDecimal calculate(String userId, BigDecimal originalPrice, GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount);
 }
