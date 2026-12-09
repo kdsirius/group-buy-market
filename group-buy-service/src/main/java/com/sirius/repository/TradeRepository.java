@@ -1,6 +1,7 @@
 package com.sirius.repository;
 
 import com.alibaba.fastjson.JSON;
+import com.sirius.client.redis.IRedisService;
 import com.sirius.common.Constants;
 import com.sirius.common.enums.ActivityStatus;
 import com.sirius.common.enums.GroupBuyOrderStatus;
@@ -13,12 +14,7 @@ import com.sirius.mapper.IGroupBuyOrderListDao;
 import com.sirius.mapper.INotifyTaskDao;
 import com.sirius.model.PayActivity;
 import com.sirius.model.PayDiscount;
-import com.sirius.model.bo.GroupBuyActivityBO;
-import com.sirius.model.bo.GroupBuyProgressBO;
-import com.sirius.model.bo.GroupBuyTeamBO;
-import com.sirius.model.bo.MarketPayOrderBO;
-import com.sirius.model.bo.NotifyConfigBO;
-import com.sirius.model.bo.NotifyTaskBO;
+import com.sirius.model.bo.*;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.enums.NotifyType;
 import com.sirius.model.enums.TradeOrderStatus;
@@ -26,6 +22,7 @@ import com.sirius.model.po.GroupBuyActivity;
 import com.sirius.model.po.GroupBuyOrder;
 import com.sirius.model.po.GroupBuyOrderList;
 import com.sirius.model.po.NotifyTask;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,15 +30,18 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
  * 交易仓储服务。
  */
+@Slf4j
 @Repository
 public class TradeRepository {
 
@@ -59,6 +59,9 @@ public class TradeRepository {
 
     @Resource
     private DCCService dccService;
+
+    @Resource
+    private IRedisService redisService;
 
     @Value("${spring.rabbitmq.config.producer.topic_team_success.routing_key}")
     private String topicTeamSuccess;
@@ -300,5 +303,92 @@ public class TradeRepository {
             return true;
         }
         return false;
+    }
+
+    /**
+     * 组队库存原子预占 Lua 脚本：
+     * KEYS[1] = 参团计数 key（不含开团首笔，满团时最大值为 target - 1 + recovery）
+     * KEYS[2] = 失败恢复量 key
+     * ARGV[1] = target（团总目标人数，含开团首笔）
+     * ARGV[2] = ttlSeconds（过期秒数）
+     * <p>
+     * 原子完成“读取恢复量 → 校验是否越界 → 未越界才自增并续期”，避免超限请求污染计数或非原子回写导致的死锁与倒退。
+     * 返回值：>0 表示本次抢到的团内逻辑序号（从 2 开始）；-1 表示名额不足。
+     */
+    private static final String OCCUPY_TEAM_STOCK_LUA =
+            "local current = tonumber(redis.call('GET', KEYS[1])) or 0; " +
+            "local recovery = tonumber(redis.call('GET', KEYS[2])) or 0; " +
+            "local target = tonumber(ARGV[1]); " +
+            "local ttl = tonumber(ARGV[2]); " +
+            "if (current + 2) > (target + recovery) then " +
+            "  return -1; " +
+            "end; " +
+            "local nextStock = redis.call('INCR', KEYS[1]); " +
+            "if ttl and ttl > 0 then " +
+            "  redis.call('EXPIRE', KEYS[1], ttl); " +
+            "end; " +
+            "return nextStock + 1;";
+
+    /**
+     * 为已存在的拼团原子预占一个参团名额。
+     *
+     * @return true 表示 Redis 预占成功，false 表示名额不足或序号兜底 key 冲突
+     */
+    public boolean occupyTeamStock(Long activityId, String teamId, Integer target, Integer validTime) {
+        if (StringUtils.isBlank(teamId)) {
+            // 首次开团由数据库创建首笔 lock_count，不需要预占参团库存。
+            return true;
+        }
+        if (target == null || target <= 1) {
+            return false;
+        }
+
+        String teamStockKey = generateTeamStockKey(activityId, teamId);
+        String recoveryTeamStockKey = generateRecoveryTeamStockKey(activityId, teamId);
+        long ttlMinutes = resolveStockTtlMinutes(validTime);
+        long ttlSeconds = TimeUnit.MINUTES.toSeconds(ttlMinutes);
+
+        // 通过 Lua 原子判断上限并自增，超限时直接返回 -1，绝不污染计数 key。
+        Long occupy = redisService.evalLong(
+                OCCUPY_TEAM_STOCK_LUA,
+                Arrays.asList(teamStockKey, recoveryTeamStockKey),
+                target,
+                ttlSeconds);
+        if (occupy == null || occupy <= 0) {
+            return false;
+        }
+
+        // Lua 递增通常已经能产生唯一序号，SET NX 作为异常场景下重复序号的兜底校验。
+        String occupyKey = teamStockKey + Constants.UNDERLINE + occupy;
+        Boolean locked = redisService.setNx(occupyKey, ttlMinutes, TimeUnit.MINUTES);
+        if (!Boolean.TRUE.equals(locked)) {
+            log.warn("组队库存序号占位失败 key:{}", occupyKey);
+        }
+        return Boolean.TRUE.equals(locked);
+    }
+
+    /**
+     * 数据库锁单失败后记录一次 Redis 预占恢复量，并刷新过期时间。
+     */
+    public void recoveryTeamStock(Long activityId, String teamId, Integer validTime) {
+        if (StringUtils.isBlank(teamId)) {
+            return;
+        }
+        long ttlMinutes = resolveStockTtlMinutes(validTime);
+        redisService.incr(generateRecoveryTeamStockKey(activityId, teamId), ttlMinutes, TimeUnit.MINUTES);
+    }
+
+    private long resolveStockTtlMinutes(Integer validTime) {
+        long baseMinutes = (validTime != null && validTime > 0) ? validTime : 0L;
+        return baseMinutes + 60L;
+    }
+
+    private String generateTeamStockKey(Long activityId, String teamId) {
+        return "group_buy_market_team_stock_"
+                + activityId + Constants.UNDERLINE + teamId;
+    }
+
+    private String generateRecoveryTeamStockKey(Long activityId, String teamId) {
+        return generateTeamStockKey(activityId, teamId) + "_recovery";
     }
 }

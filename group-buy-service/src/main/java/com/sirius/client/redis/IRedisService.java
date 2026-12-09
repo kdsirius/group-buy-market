@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -88,6 +89,26 @@ public interface IRedisService {
      * @return 自增后的值
      */
     long incr(String key);
+
+    /**
+     * 原子自增 Key 的值并刷新过期时间，避免计数 key 长期残留
+     *
+     * @param key      键
+     * @param expired  过期时间
+     * @param timeUnit 时间单位
+     * @return 自增后的值
+     */
+    long incr(String key, long expired, TimeUnit timeUnit);
+
+    /**
+     * 以字符串编解码器执行返回整数的 Lua 脚本
+     *
+     * @param script Lua 脚本内容
+     * @param keys   Redis 键列表（对应 KEYS[1..n]）
+     * @param values 脚本参数（对应 ARGV[1..n]，统一按字符串传递）
+     * @return 脚本返回的整数结果
+     */
+    Long evalLong(String script, List<Object> keys, Object... values);
 
     /**
      * 指定值，自增 Key 的值；1、2、3、4

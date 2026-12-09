@@ -7,14 +7,7 @@ import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.PayActivity;
 import com.sirius.model.PayDiscount;
-import com.sirius.model.bo.GroupBuyActivityBO;
-import com.sirius.model.bo.GroupBuyActivityDiscountBO;
-import com.sirius.model.bo.GroupBuyProgressBO;
-import com.sirius.model.bo.GroupBuyTeamBO;
-import com.sirius.model.bo.MarketPayOrderBO;
-import com.sirius.model.bo.NotifyConfigBO;
-import com.sirius.model.bo.NotifyTaskBO;
-import com.sirius.model.bo.TrialBalanceBO;
+import com.sirius.model.bo.*;
 import com.sirius.model.dto.request.LockMarketPayOrderRequestDTO;
 import com.sirius.model.dto.request.MarketProductRequest;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
@@ -51,11 +44,6 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         return repository.queryMarketPayOrderByOutTradeNo(userId, outTradeNo);
     }
 
-    private GroupBuyProgressBO queryGroupBuyProgress(String teamId) {
-        log.info("拼团交易-查询拼单进度:{}", teamId);
-        return repository.queryGroupBuyProgress(teamId);
-    }
-
     @Override
     public LockMarketPayOrderResponseDTO lockMarketPayOrder(LockMarketPayOrderRequestDTO request)
             throws Exception {
@@ -66,17 +54,6 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         if (existing != null) {
             return toLockResponse(existing);
         }
-
-        if (StringUtils.isNotBlank(request.getTeamId())) {
-            GroupBuyProgressBO progress = queryGroupBuyProgress(request.getTeamId());
-            if (progress != null
-                    && progress.getTargetCount() != null
-                    && progress.getLockCount() != null
-                    && progress.getLockCount() >= progress.getTargetCount()) {
-                throw new AppException(ResponseCode.E0006);
-            }
-        }
-
         TrialBalanceBO trial = marketService.indexMarketTrial(MarketProductRequest.builder()
                 .activityId(request.getActivityId())
                 .userId(request.getUserId())
@@ -95,38 +72,56 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             throw new AppException(ResponseCode.ILLEGAL_PARAMETER);
         }
 
-        GroupBuyActivityDiscountBO discount = trial.getGroupBuyActivityDiscount();
-        MarketPayOrderBO result = lockMarketPayOrder(
-                request.getUserId(),
-                PayActivity.builder()
-                        .teamId(request.getTeamId())
-                        .activityId(request.getActivityId())
-                        .activityName(discount.getActivityName())
-                        .startTime(discount.getStartTime())
-                        .endTime(discount.getEndTime())
-                        .targetCount(discount.getTarget())
-                        .validTime(discount.getValidTime())
-                        .build(),
-                PayDiscount.builder()
-                        .source(request.getSource())
-                        .channel(request.getChannel())
-                        .goodsId(request.getGoodsId())
-                        .goodsName(trial.getGoodsName())
-                        .originalPrice(trial.getOriginalPrice())
-                        .deductionPrice(trial.getDeductionPrice())
-                        .payPrice(trial.getPayPrice())
-                        .outTradeNo(request.getOutTradeNo())
-                        .notifyConfig(NotifyConfigBO.builder()
-                                .notifyType(NotifyType.valueOf(notify.getNotifyType()))
-                                .notifyUrl(notify.getNotifyUrl())
-                                .build())
-                        .build());
-        return toLockResponse(result);
+        boolean teamStockOccupied = false;
+        GroupBuyActivityDiscountBO activityDiscount = trial.getGroupBuyActivityDiscount();
+        if (StringUtils.isNotBlank(request.getTeamId())) {
+            teamStockOccupied = repository.occupyTeamStock(
+                    request.getActivityId(),
+                    request.getTeamId(),
+                    activityDiscount.getTarget(),
+                    activityDiscount.getValidTime());
+            if (!teamStockOccupied) {
+                throw new AppException(ResponseCode.E0008);
+            }
+        }
+
+        try {
+            MarketPayOrderBO result = lockMarketPayOrder(
+                    request.getUserId(),
+                    PayActivity.builder()
+                            .teamId(request.getTeamId())
+                            .activityId(request.getActivityId())
+                            .activityName(activityDiscount.getActivityName())
+                            .startTime(activityDiscount.getStartTime())
+                            .endTime(activityDiscount.getEndTime())
+                            .targetCount(activityDiscount.getTarget())
+                            .validTime(activityDiscount.getValidTime())
+                            .build(),
+                    PayDiscount.builder()
+                            .source(request.getSource())
+                            .channel(request.getChannel())
+                            .goodsId(request.getGoodsId())
+                            .goodsName(trial.getGoodsName())
+                            .originalPrice(trial.getOriginalPrice())
+                            .deductionPrice(trial.getDeductionPrice())
+                            .payPrice(trial.getPayPrice())
+                            .outTradeNo(request.getOutTradeNo())
+                            .notifyConfig(NotifyConfigBO.builder()
+                                    .notifyType(NotifyType.valueOf(notify.getNotifyType()))
+                                    .notifyUrl(notify.getNotifyUrl())
+                                    .build())
+                            .build());
+            return toLockResponse(result);
+        } catch (Exception e) {
+            if (teamStockOccupied) {
+                repository.recoveryTeamStock(request.getActivityId(), request.getTeamId(), activityDiscount.getValidTime());
+            }
+            throw e;
+        }
     }
 
     private MarketPayOrderBO lockMarketPayOrder(
-            String userId, PayActivity payActivity, PayDiscount payDiscount)
-            throws Exception {
+            String userId, PayActivity payActivity, PayDiscount payDiscount) {
         log.info("拼团交易-锁定营销优惠支付订单:{} activityId:{} goodsId:{}",
                 userId, payActivity.getActivityId(), payDiscount.getGoodsId());
 

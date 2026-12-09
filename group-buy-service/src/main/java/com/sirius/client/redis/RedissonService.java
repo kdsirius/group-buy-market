@@ -1,10 +1,13 @@
 package com.sirius.client.redis;
 
 import org.redisson.api.*;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -57,9 +60,32 @@ public class RedissonService implements IRedisService {
         return redissonClient.getAtomicLong(key).get();
     }
 
+    private static final String INCR_WITH_EXPIRE_LUA =
+            "local val = redis.call('INCR', KEYS[1]); " +
+            "local ttl = tonumber(ARGV[1]); " +
+            "if ttl and ttl > 0 then redis.call('EXPIRE', KEYS[1], ttl); end; " +
+            "return val;";
+
     @Override
     public long incr(String key) {
         return redissonClient.getAtomicLong(key).incrementAndGet();
+    }
+
+    @Override
+    public long incr(String key, long expired, TimeUnit timeUnit) {
+        long ttlSeconds = timeUnit.toSeconds(expired);
+        Long result = evalLong(INCR_WITH_EXPIRE_LUA, Collections.singletonList(key), ttlSeconds);
+        return result == null ? 0L : result;
+    }
+
+    @Override
+    public Long evalLong(String script, List<Object> keys, Object... values) {
+        Object[] args = new Object[values == null ? 0 : values.length];
+        for (int i = 0; i < args.length; i++) {
+            args[i] = String.valueOf(values[i]);
+        }
+        return redissonClient.getScript(StringCodec.INSTANCE)
+                .eval(RScript.Mode.READ_WRITE, script, RScript.ReturnType.INTEGER, keys, args);
     }
 
     @Override
