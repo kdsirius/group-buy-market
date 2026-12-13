@@ -49,7 +49,7 @@
 | 31 | 2-17 发送MQ结算消息 | 已通过（本节范围；真实 MQ 结算由用户确认；拼团提交 e7d2428） |
 | 32 | 2-18 消费MQ结算消息 | 已通过（本节范围；已提交 `a6fe976` / 原商城 `b578d19`，随后合并单仓库） |
 | 33 | 2-19 独占锁和无锁化场景运用 | 已通过（本节范围；已提交 `1facc9c`） |
-| 34 | 2-20 函数式数据缓存和降级到DB处理 | 已通过（本节范围；待用户确认后提交） |
+| 34 | 2-20 函数式数据缓存和降级到DB处理 | 已通过（本节范围；已提交 `caa801d`） |
 | 35–47 | 后续功能章节 | 未开始 |
 | 48 | 4-3 第3阶段部署云环境 | 未开始（最终集中部署） |
 
@@ -81,7 +81,7 @@
 | [30 / 2-16 引入RabbitMQ分布式多端消费](study/30-2-16-引入RabbitMQ分布式多端消费.md) | 学习序号30 | 已通过（本节范围） | 用户已手敲并重启两套应用，真实 RabbitMQ 5条消息双队列消费符合预期；代码复审确认 AMQP 版本已与 Boot 2.7.12 对齐、无效 `template.delivery-mode` 已删除。全量 JDK8 Maven 构建受仓库缓存环境阻塞，破坏性实验未运行；不代表全工程构建、消息幂等、失败补偿或生产级可靠投递。 |
 | [32 / 2-18 消费MQ结算消息](study/32-2-18-消费MQ结算消息.md) | 学习序号32 | 已通过 | 2026-11-29 验收通过（本节范围，待用户提交）。拼团仓已前置提交 `b18316b`（`model.vo`→`model.bo`、`LockMarketPayOrderRequestDTO.NotifyConfig`）；商城仓由用户手敲完成锁单切 MQ、消费 `topic.team_success` 与商城内部发货 MQ `topic.order_pay_success`。用户确认 V1–V4 真实验证全部完成（并附 V4 脏消息 `99999999` 触发 `AppException` 进入重投的真实控制台日志）。代理逐文件审阅真实源码及 `application-local.yml` 拓扑，仓外副本 JDK 8 离线构建 `mvn -o -DskipTests test-compile package` 通过（59 主源码 + 2 测试源码 `BUILD SUCCESS`）；仓外纯内存 10 项隔离验收测试 `Tests run: 10, Failures: 0`；2 项关键行破坏实验（`OrderServiceImpl` 普通单发 MQ 挪入 `if` 内、`TeamSuccessMessageListener` 吞异常）均按预期失败，SHA256 哈希核对恢复后 `clean test` 10/10 重过。非阻断整理建议：`GroupBuyMarketClient` 保留未使用的 `@Value` `notifyUrl` 字段、`OrderServiceImpl` 成团发 MQ 日志文案及 `fastjson`/`fastjson2` 导入可统一。未验证项：两仓现有 `@SpringBootTest`（涉及真实 MySQL/外部依赖）未执行、代理未直连真实 MySQL/RabbitMQ/支付宝沙箱、死信队列/最大重试次数/多实例并发压测与跨服务事务不在本节通过声明内。 |
 | [33 / 2-19 独占锁和无锁化场景运用](study/33-2-19-独占锁和无锁化场景运用.md) | 学习序号33 | 已通过 | 2026-12-09 验收通过并已提交 `1facc9c`（本节范围）。本节起切换为「设计对齐 → AI实现与自验 → 思路走读与真实验收」模式，并以本节作为新版三块式教程样板。已完成代码落盘（`GroupBuyNotifyJob` Redisson 独占锁 + `TradeRepository` Lua 原子预占与 TTL + `RedissonService.evalLong`/`incr` + `TradeServiceImpl` 失败恢复编排，并修复原课程 `setAtomicLong` 导致的基准错位死锁与计数倒退 Bug；核对 `group_buy_order_mapper.xml` 已有 `lock_count < target_count` 兜底；不含参考分支附带的 `MarketNode2CompletableFuture` 重构）。代理仓外副本自验通过：JDK 8 离线构建 `mvn -o -DskipTests test-compile package` 双服务 `BUILD SUCCESS`；针对性隔离测试通过（前置 5/5 + 本轮 JUnit 5 3/3），关键行破坏实验（将 Lua `(current + 2)` 改为 `(current + 1)`）按预期失败（1 failure），逐字节 SHA256 恢复后 `clean test` 3/3 重新通过。真实环境验收通过：用户确认 V1–V3 全部符合预期并完成 2 题设计互动追问（不选 `DECR` 避免撞旧 `SETNX` 占位 key；Redis 重启丢 key 后由 MySQL `lock_count < target_count` 兜底返回 `E0005` 不超卖）；代理经用户授权向本机已启动的双实例（`8091` + `8092`）真实锁单接口并发压发 8 个用户（`xfg02`–`xfg09`）抢占 `teamId=23508174`（`xfg01` 已开团，剩余 2 个名额），实测 2 笔 `0000` 成功（`xfg04`、`xfg08`）+ 6 笔 `E0008` 缓存库存不足拦截，无 500/编解码异常。未验证项：大规模 JMeter/k6 压测数据（用户计划功能收官后统一开展压测并沉淀简历数据）、Redis 主从故障切换脑裂、服务重启后缓存重建与全量 `@SpringBootTest` 不在本节通过声明内。 |
-| [34 / 2-20 函数式数据缓存和降级到DB处理](study/34-2-20-函数式数据缓存和降级到DB处理.md) | 学习序号34 | 已通过 | 2026-12-13 验收通过（本节范围，待用户确认提交）。设计对齐后由代理按用户确认的推荐方案落盘：新增组合式 `RedisCacheHelper`（封装 Cache-Aside、`Supplier<T>` 延迟求值、DCC 主动降级、Redis 读/写异常被动兜底 DB 及 `TimeUnit` TTL 支持）；`DCCService` 新增 `@DCCValue("cacheOpenSwitch:0") private volatile String cacheOpenSwitch`（修复原课程 `cacheSwitch` 与字段名不一致导致的 `NoSuchFieldException`）；`GroupBuyActivity`/`GroupBuyDiscount` 补充语义短 Key 并将 `GroupBuyDiscount.discountId` 对齐为 `String`；`ActivityRepository.queryGroupBuyActivityDiscount` 接入 30 分钟 TTL 旁路缓存（不含 `TradeRepository` 锁单强校验路径）。代理仓外副本自验通过：JDK 8 离线构建 `mvn -o -DskipTests test-compile package` 双服务 `BUILD SUCCESS`（`group-buy-service` 81 主源码 + 9 测试源码、`s-pay-mall-service` 59 主源码 + 2 测试源码）；仓外纯内存隔离测试 `RedisCacheHelperAndActivityRepositoryIsolatedTest` 8/8 通过（覆盖缓存命中跳过 `Supplier`、未命中回源并写 30 分钟 TTL、空值不缓存、DCC 注解 Key 与字段名反射一致及主动降级、Redis 读写异常自动降级 DB、DB 异常原样上抛、`ActivityRepository` 完整编排、`JsonJacksonCodec` 往返编解码）；2 项无 BOM 关键行破坏实验均在编译通过后精准触发测试失败（将 `@DCCValue` 改回 `cacheSwitch:0` 报 1 failure；绕过主动降级判定报 2 failures），逐字节恢复后 SHA256 与主仓完全一致，`clean test` 8/8 重过。真实环境验收与设计互动通过：用户明确确认本机 V1–V3 真实验证（冷缓存 30 分钟 TTL 回写、热缓存跳过 DB、DCC 热切 `cacheOpenSwitch=1` 主动降级与恢复）全部符合预期，并完成 2 题设计互动追问（第 1 题独立指出 Redis 宕机时依赖 Redis 的 DCC 开关同样失灵、靠 `RedisCacheHelper` 异常捕获被动降级兜底；第 2 题已结合 SQL 语义串台与 30 分钟下线资损窗口讲透首页试算与锁单校验不共用缓存 Key 的原因）。未验证项：代理未直连用户本机 MySQL/Redis（V1–V3 属用户实测确认）、全量 `@SpringBootTest`、后台配置更新删缓存联动、缓存穿透布隆过滤器及压测数据不在本节通过声明内。 |
+| [34 / 2-20 函数式数据缓存和降级到DB处理](study/34-2-20-函数式数据缓存和降级到DB处理.md) | 学习序号34 | 已通过 | 2026-12-13 验收通过并已提交 `caa801d`（本节范围）。设计对齐后由代理按用户确认的推荐方案落盘：新增组合式 `RedisCacheHelper`（封装 Cache-Aside、`Supplier<T>` 延迟求值、DCC 主动降级、Redis 读/写异常被动兜底 DB 及 `TimeUnit` TTL 支持）；`DCCService` 新增 `@DCCValue("cacheOpenSwitch:0") private volatile String cacheOpenSwitch`（修复原课程 `cacheSwitch` 与字段名不一致导致的 `NoSuchFieldException`）；`GroupBuyActivity`/`GroupBuyDiscount` 补充语义短 Key 并将 `GroupBuyDiscount.discountId` 对齐为 `String`；`ActivityRepository.queryGroupBuyActivityDiscount` 接入 30 分钟 TTL 旁路缓存（不含 `TradeRepository` 锁单强校验路径）。代理仓外副本自验通过：JDK 8 离线构建 `mvn -o -DskipTests test-compile package` 双服务 `BUILD SUCCESS`（`group-buy-service` 81 主源码 + 9 测试源码、`s-pay-mall-service` 59 主源码 + 2 测试源码）；仓外纯内存隔离测试 `RedisCacheHelperAndActivityRepositoryIsolatedTest` 8/8 通过（覆盖缓存命中跳过 `Supplier`、未命中回源并写 30 分钟 TTL、空值不缓存、DCC 注解 Key 与字段名反射一致及主动降级、Redis 读写异常自动降级 DB、DB 异常原样上抛、`ActivityRepository` 完整编排、`JsonJacksonCodec` 往返编解码）；2 项无 BOM 关键行破坏实验均在编译通过后精准触发测试失败（将 `@DCCValue` 改回 `cacheSwitch:0` 报 1 failure；绕过主动降级判定报 2 failures），逐字节恢复后 SHA256 与主仓完全一致，`clean test` 8/8 重过。真实环境验收与设计互动通过：用户明确确认本机 V1–V3 真实验证（冷缓存 30 分钟 TTL 回写、热缓存跳过 DB、DCC 热切 `cacheOpenSwitch=1` 主动降级与恢复）全部符合预期，并完成 2 题设计互动追问（第 1 题独立指出 Redis 宕机时依赖 Redis 的 DCC 开关同样失灵、靠 `RedisCacheHelper` 异常捕获被动降级兜底；第 2 题已结合 SQL 语义串台与 30 分钟下线资损窗口讲透首页试算与锁单校验不共用缓存 Key 的原因）。未验证项：代理未直连用户本机 MySQL/Redis（V1–V3 属用户实测确认）、全量 `@SpringBootTest`、后台配置更新删缓存联动、缓存穿透布隆过滤器及压测数据不在本节通过声明内。 |
 
 ### 29 / 3-6 验收收尾（2026-11-08，已通过本节范围）
 
@@ -121,11 +121,11 @@
 
 状态只使用：`未开始` / `编写中` / `待验收` / `已通过`。教程交付后标为待验收；只有完成实际学习验收才能标已通过。
 
-### 当前节收尾记录（34 / 2-20 已通过，待确认提交）
+### 当前节收尾记录（34 / 2-20 已通过并已提交）
 
-1. 本节 MVC 业务代码（`RedisCacheHelper`、`DCCService`、`GroupBuyActivity`、`GroupBuyDiscount`、`ActivityRepository`）与新版三块式教程 `docs/study/34-2-20-函数式数据缓存和降级到DB处理.md` 均已完成；代理已完成仓外副本 JDK 8 双服务离线构建、8/8 隔离测试与 2 项关键行破坏实验。
+1. 本节 MVC 业务代码（`RedisCacheHelper`、`DCCService`、`GroupBuyActivity`、`GroupBuyDiscount`、`ActivityRepository`）与新版三块式教程 `docs/study/34-2-20-函数式数据缓存和降级到DB处理.md` 均已完成并提交（`caa801d`）；代理已完成仓外副本 JDK 8 双服务离线构建、8/8 隔离测试与 2 项关键行破坏实验。
 2. 用户已确认本机 V1–V3 真实验证符合预期，并完成 2 题设计互动追问。
-3. 待用户确认待提交文件清单与提交信息后执行本地提交；不自动开启第 35 节。
+3. 本节已正式收官，下一节为 `35 / 2-21 引入扳手工程`（参考分支 `2-21-xfg-introduce-wrench`）。
 
 ## 教学约定（2026-10-23 确认；2026-11-23 补充 MVC 原则；2026-12-09 升级为思路走读与设计对齐模式）
 
