@@ -50,4 +50,11 @@ public class GroupBuyActivity implements Serializable {
     private Date createTime;
     /** 更新时间 */
     private Date updateTime;
+
+    /**
+     * 生成生效拼团活动配置的 Redis 缓存键（仅用于首页试算读取 status=1 的活动）。
+     */
+    public static String cacheRedisKey(Long activityId) {
+        return "group_buy_market_activity_" + activityId;
+    }
 }

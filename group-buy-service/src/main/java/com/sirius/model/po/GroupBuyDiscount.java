@@ -27,7 +27,7 @@ public class GroupBuyDiscount implements Serializable {
     /**
      * 折扣ID
      */
-    private Integer discountId;
+    private String discountId;
 
     /**
      * 折扣标题
@@ -68,4 +68,11 @@ public class GroupBuyDiscount implements Serializable {
      * 更新时间
      */
     private Date updateTime;
+
+    /**
+     * 生成拼团折扣配置的 Redis 缓存键。
+     */
+    public static String cacheRedisKey(String discountId) {
+        return "group_buy_market_discount_" + discountId;
+    }
 }

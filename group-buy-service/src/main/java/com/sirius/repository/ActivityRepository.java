@@ -1,6 +1,7 @@
 package com.sirius.repository;
 
 import com.sirius.client.redis.IRedisService;
+import com.sirius.client.redis.RedisCacheHelper;
 import com.sirius.config.dcc.DCCService;
 import com.sirius.mapper.IGroupBuyActivityDao;
 import com.sirius.mapper.IGroupBuyDiscountDao;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Repository;
 
 import javax.annotation.Resource;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -44,8 +46,16 @@ public class ActivityRepository {
     @Resource
     private ISCSkuActivityDao scSkuActivityDao;
 
+    /**
+     * 活动与折扣配置缓存默认 TTL（分钟），兜底防止配置变更后缓存永久脏读。
+     */
+    private static final long ACTIVITY_DISCOUNT_CACHE_TTL_MINUTES = 30L;
+
     @Resource
     private IRedisService redisService;
+
+    @Resource
+    private RedisCacheHelper redisCacheHelper;
 
     @Resource
     private DCCService dccService;
@@ -135,11 +145,20 @@ public class ActivityRepository {
     }
 
     public GroupBuyActivityDiscountBO queryGroupBuyActivityDiscount(Long activityId) {
-        GroupBuyActivity groupBuyActivityRes = groupBuyActivityDao.queryValidGroupBuyActivityByActivityId(activityId);
+        // 首页试算只缓存生效活动（status=1）；若后续接入管理后台更新配置，需按 Cache-Aside 规范“先更库、再删缓存”。
+        GroupBuyActivity groupBuyActivityRes = redisCacheHelper.getFromCacheOrDb(
+                GroupBuyActivity.cacheRedisKey(activityId),
+                () -> groupBuyActivityDao.queryValidGroupBuyActivityByActivityId(activityId),
+                ACTIVITY_DISCOUNT_CACHE_TTL_MINUTES,
+                TimeUnit.MINUTES);
         if (groupBuyActivityRes == null) return null;
 
         String discountId = groupBuyActivityRes.getDiscountId();
-        GroupBuyDiscount groupBuyDiscountRes = groupBuyDiscountDao.queryGroupBuyActivityDiscountByDiscountId(discountId);
+        GroupBuyDiscount groupBuyDiscountRes = redisCacheHelper.getFromCacheOrDb(
+                GroupBuyDiscount.cacheRedisKey(discountId),
+                () -> groupBuyDiscountDao.queryGroupBuyActivityDiscountByDiscountId(discountId),
+                ACTIVITY_DISCOUNT_CACHE_TTL_MINUTES,
+                TimeUnit.MINUTES);
         if (groupBuyDiscountRes == null) return null;
 
         GroupBuyActivityDiscountBO.GroupBuyDiscount groupBuyDiscount = GroupBuyActivityDiscountBO.GroupBuyDiscount.builder()
