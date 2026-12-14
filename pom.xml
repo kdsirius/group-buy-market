@@ -9,8 +9,9 @@
     <version>1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <!-- 双服务 Monorepo 聚合工程：各子服务保留独立 Spring Boot 2.7.12 父工程，互不干扰依赖 -->
+    <!-- Monorepo 聚合工程：通用 Starter 模块 + 双业务服务，各子模块保持独立 Spring Boot 2.7.12 父工程 -->
     <modules>
+        <module>common-wrench-starter</module>
         <module>group-buy-service</module>
         <module>s-pay-mall-service</module>
     </modules>

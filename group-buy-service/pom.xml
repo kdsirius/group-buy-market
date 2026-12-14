@@ -140,6 +140,12 @@
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>okhttp</artifactId>
         </dependency>
+        <!-- 自研通用技术组件 Starter（动态配置中心 DCC 等） -->
+        <dependency>
+            <groupId>com.sirius</groupId>
+            <artifactId>common-wrench-starter</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
     </dependencies>
 
     <build>

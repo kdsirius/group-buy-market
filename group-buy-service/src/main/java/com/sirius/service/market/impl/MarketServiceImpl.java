@@ -135,9 +135,10 @@ public class MarketServiceImpl implements IMarketService {
         Future<SkuBO> skuFuture = threadPoolExecutor.submit(
                 () -> repository.querySkuByGoodsId(request.getGoodsId()));
 
+        // 异步聚合查询统一设置 5 秒超时上限，避免慢查询拖死线程池（修正原 500 MINUTES 笔误）
         return new MarketData(
-                activityFuture.get(500L, TimeUnit.MINUTES),
-                skuFuture.get(500L, TimeUnit.MINUTES));
+                activityFuture.get(5000L, TimeUnit.MILLISECONDS),
+                skuFuture.get(5000L, TimeUnit.MILLISECONDS));
     }
 
     private GroupBuyActivityDiscountBO queryActivityDiscount(MarketProductRequest request) {

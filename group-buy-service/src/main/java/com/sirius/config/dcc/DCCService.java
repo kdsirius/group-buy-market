@@ -1,31 +1,39 @@
 package com.sirius.config.dcc;
 
-import com.sirius.common.annotations.DCCValue;
 import com.sirius.common.Constants;
+import com.sirius.wrench.dcc.annotation.DCCValue;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
 
 /**
  * @author Sirius
- * @description 动态配置中心
+ * @description 动态配置中心（底层自动装配由 common-wrench-starter 提供）
  * @date 2026年09月21日 12:17
  */
 @Service
 public class DCCService {
 
+    /**
+     * 降级开关：0 关闭降级，1 开启降级拦截。使用 volatile 保证 Redisson 监听线程热更新后对业务线程立即可见。
+     */
     @DCCValue("downgradeSwitch:0")
-    private String downgradeSwitch;
+    private volatile String downgradeSwitch;
 
+    /**
+     * 切量放行比例（0~100）。
+     */
     @DCCValue("cutRange:100")
-    private String cutRange;
+    private volatile String cutRange;
 
+    /**
+     * 来源渠道黑名单（多个组合以英文逗号分隔，如 s01c01,s02c02）。
+     */
     @DCCValue("scBlacklist:s02c02")
-    private String scBlacklist;
+    private volatile String scBlacklist;
 
     /**
      * 缓存开启开关：0 开启缓存，1 关闭缓存（降级直连 DB）。
-     * 注意：@DCCValue 的 key 必须与字段名完全一致，否则 DCCValueBeanFactory 运行时反射赋值会抛 NoSuchFieldException。
      */
     @DCCValue("cacheOpenSwitch:0")
     private volatile String cacheOpenSwitch;

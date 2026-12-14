@@ -29,6 +29,13 @@ thread:
         block-queue-size: 5000
         policy: CallerRunsPolicy
 
+# 通用技术组件配置（common-wrench-starter）
+sirius:
+  wrench:
+    dcc:
+      enabled: true
+      system: group-buy-market
+
 # MyBatis 公共配置
 mybatis:
   mapper-locations: classpath:/mybatis/mapper/*.xml
