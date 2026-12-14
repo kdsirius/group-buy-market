@@ -9,11 +9,12 @@
 
 ## ② 仓库地图
 
-本仓库已合并为**单仓库双服务 Spring Boot MVC Monorepo**（根 `pom.xml` 做 `<modules>` 聚合，两个独立子服务各保留 Spring Boot 2.7.12 父工程，不再使用六模块 DDD 分层）：
+本仓库为**单仓库多模块 Spring Boot MVC Monorepo**（根 `pom.xml` 做 `<modules>` 聚合：1 个自研通用技术组件 Starter + 2 个独立业务子服务，各子模块保留 Spring Boot 2.7.12 父工程，不再使用六模块 DDD 分层）：
 
 | 区域 | 职责 / 入口 |
 | --- | --- |
-| `pom.xml` | 根聚合 POM（`<packaging>pom</packaging>`，聚合 `group-buy-service` 与 `s-pay-mall-service`） |
+| `pom.xml` | 根聚合 POM（`<packaging>pom</packaging>`，按顺序聚合 `common-wrench-starter`、`group-buy-service` 与 `s-pay-mall-service`） |
+| `common-wrench-starter/` | 自研轻量级 Spring Boot Starter 通用技术组件（标准薄 JAR，包根 `com.sirius.wrench`，通过 `AutoConfiguration.imports` 自动装配；当前提供动态配置中心 DCC，后续扩展动态限流等横切能力） |
 | `group-buy-service/` | 拼团营销服务（启动类 `GroupBuyApplication`，端口 `8091`，包结构：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model` / `config` / `common`） |
 | `s-pay-mall-service/` | 商城支付对接服务（启动类 `SPayMallApplication`，端口 `8080`，合并自原 `s-pay-mall-market`，同为单模块 MVC） |
 | `docs/dev-ops/nginx/` | 合并后的前端与 Nginx 配置（`group-buy/` 拼团演示页、`s-pay-mall/` 商城前端页） |
@@ -66,7 +67,7 @@ flowchart TD
 ## ⑤ 验证
 
 - 汇报区分：通过 / 失败 / 跳过 / 未运行；测试条数必须来自实际输出。历史完成不等于本轮已验收。
-- 在仓库外复制当前工程（根 `pom.xml`、`group-buy-service/`、`s-pay-mall-service/`）再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
+- 在仓库外复制当前工程（根 `pom.xml`、`common-wrench-starter/`、`group-buy-service/`、`s-pay-mall-service/`）再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
 - 截至本轮备课，根 POM 目标为 Java 8；终端默认 Java 为 21。优先选本机已有 JDK 8，与 IDEA 的 Project SDK、运行 JRE、Maven Runner JRE 分别核对。
 
 在副本根目录使用的构建命令：
