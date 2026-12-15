@@ -4,7 +4,7 @@
 
 面向电商拼团场景的分布式双服务交易系统，本仓库以 Monorepo 形式统一管理 **1 个自研通用技术组件 Starter** 与 **2 个独立 Spring Boot MVC 业务服务**：
 
-- **`common-wrench-starter`（自研通用技术组件 Spring Boot Starter）**：标准薄 JAR，基于 Spring Boot 2.7 `AutoConfiguration.imports` 与条件装配提供可复用的横切能力（当前沉淀动态配置中心 DCC，直接复用宿主 `RedissonClient` 并通过结构化 Redis Pub/Sub 消息实现集群热更新）。
+- **`common-wrench-starter`（自研通用技术组件 Spring Boot Starter）**：标准薄 JAR，基于 Spring Boot 2.7 `AutoConfiguration.imports` 与条件装配提供可复用的横切能力（已沉淀动态配置中心 DCC 与基于 Spring 原生 `Advisor` 的动态限流组件：前者复用宿主 `RedissonClient` 并通过结构化 Redis Pub/Sub 实现集群热更新，后者零 AspectJ 依赖并与 DCC 无缝联动）。
 - **`group-buy-service`（拼团营销服务，启动类 `GroupBuyApplication`，端口 `8091`）**：提供优惠试算（含函数式旁路缓存与双层降级）、人群标签过滤、开团/参团锁单（含 Redis Lua 无锁库存预占）、支付后成团结算以及成团回调通知（含 Redisson 独占锁防重，支持 HTTP 与 RabbitMQ）。
 - **`s-pay-mall-service`（商城支付对接服务，启动类 `SPayMallApplication`，端口 `8080`）**：提供微信扫码登录、普通下单与拼团下单（调用拼团锁单）、支付宝沙箱/本地模拟支付与回调结算、消费拼团成团 MQ 以及内部发货 MQ 异步履约。
 
@@ -13,7 +13,7 @@
 ```text
 group-buy-market/
 ├── pom.xml                           # 根聚合 POM（IDEA 打开根目录即可同时导入全部 3 个模块）
-├── common-wrench-starter/            # 自研通用技术组件 Starter（薄 JAR，DCC 自动装配等）
+├── common-wrench-starter/            # 自研通用技术组件 Starter（薄 JAR，DCC 与动态限流自动装配）
 ├── group-buy-service/                # 拼团营销服务（Spring Boot 2.7.12 + JDK 8）
 ├── s-pay-mall-service/               # 商城支付对接服务（Spring Boot 2.7.12 + JDK 8）
 └── docs/

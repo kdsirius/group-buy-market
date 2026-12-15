@@ -35,6 +35,8 @@ sirius:
     dcc:
       enabled: true
       system: group-buy-market
+    rate-limiter:
+      enabled: true
 
 # MyBatis 公共配置
 mybatis:

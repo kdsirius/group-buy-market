@@ -1,1 +1,2 @@
 com.sirius.wrench.dcc.config.DccAutoConfiguration
+com.sirius.wrench.ratelimiter.config.RateLimiterAutoConfiguration

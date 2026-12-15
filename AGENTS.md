@@ -14,7 +14,7 @@
 | 区域 | 职责 / 入口 |
 | --- | --- |
 | `pom.xml` | 根聚合 POM（`<packaging>pom</packaging>`，按顺序聚合 `common-wrench-starter`、`group-buy-service` 与 `s-pay-mall-service`） |
-| `common-wrench-starter/` | 自研轻量级 Spring Boot Starter 通用技术组件（标准薄 JAR，包根 `com.sirius.wrench`，通过 `AutoConfiguration.imports` 自动装配；当前提供动态配置中心 DCC，后续扩展动态限流等横切能力） |
+| `common-wrench-starter/` | 自研轻量级 Spring Boot Starter 通用技术组件（标准薄 JAR，包根 `com.sirius.wrench`，通过 `AutoConfiguration.imports` 自动装配；当前提供动态配置中心 DCC 与基于 Spring 原生 `Advisor` 的动态限流组件） |
 | `group-buy-service/` | 拼团营销服务（启动类 `GroupBuyApplication`，端口 `8091`，包结构：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model` / `config` / `common`） |
 | `s-pay-mall-service/` | 商城支付对接服务（启动类 `SPayMallApplication`，端口 `8080`，合并自原 `s-pay-mall-market`，同为单模块 MVC） |
 | `docs/dev-ops/nginx/` | 合并后的前端与 Nginx 配置（`group-buy/` 拼团演示页、`s-pay-mall/` 商城前端页） |

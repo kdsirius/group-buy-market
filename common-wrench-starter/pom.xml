@@ -10,7 +10,7 @@
     <packaging>jar</packaging>
 
     <name>common-wrench-starter</name>
-    <description>通用技术组件 Spring Boot Starter（动态配置中心 DCC 等横切能力）</description>
+    <description>通用技术组件 Spring Boot Starter（动态配置中心 DCC、动态限流等横切能力）</description>
 
     <repositories>
         <repository>
@@ -47,10 +47,17 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
-        <!-- AOP 工具类（AopUtils / AopProxyUtils），用于解包代理对象获取真实目标类与字段 -->
+        <!-- AOP 工具类与原生拦截器支持（MethodInterceptor / Pointcut / Advisor），无需额外引入 AspectJ -->
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-aop</artifactId>
+        </dependency>
+
+        <!-- Guava 令牌桶 RateLimiter 与有界本地缓存 Cache（对齐仓库现有 32.1.3-jre 版本） -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>32.1.3-jre</version>
         </dependency>
 
         <!-- 编译期自动生成 META-INF/spring-configuration-metadata.json，让业务侧 yml 获得配置提示 -->

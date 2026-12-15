@@ -10,6 +10,7 @@ import com.sirius.model.bo.TeamStatisticBO;
 import com.sirius.service.market.IMarketService;
 import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
+import com.sirius.wrench.ratelimiter.annotation.RateLimiterAccessInterceptor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -31,6 +32,7 @@ public class MarketIndexController {
     @Resource
     private IMarketService indexGroupBuyMarketService;
 
+    @RateLimiterAccessInterceptor(key = "userId", fallbackMethod = "queryGroupBuyMarketConfigFallBack", permitsPerSecond = 1.0d, blacklistCount = 1)
     @PostMapping("query_group_buy_market_config")
     public Response<GoodsMarketResponseDTO> queryGroupBuyMarketConfig(@RequestBody GoodsMarketRequest request) {
         // 校验参数
@@ -106,5 +108,16 @@ public class MarketIndexController {
                     .info(ResponseCode.UN_ERROR.getInfo())
                     .build();
         }
+    }
+
+    /**
+     * 首页营销查询限流降级回调（由 common-wrench-starter 的 RateLimiterMethodInterceptor 反射调用）。
+     */
+    public Response<GoodsMarketResponseDTO> queryGroupBuyMarketConfigFallBack(GoodsMarketRequest request) {
+        log.error("查询拼团营销配置触发限流拦截 userId={}", request != null ? request.getUserId() : "null");
+        return Response.<GoodsMarketResponseDTO>builder()
+                .code(ResponseCode.RATE_LIMITER.getCode())
+                .info(ResponseCode.RATE_LIMITER.getInfo())
+                .build();
     }
 }

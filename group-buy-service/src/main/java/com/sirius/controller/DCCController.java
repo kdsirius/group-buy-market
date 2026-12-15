@@ -26,6 +26,13 @@ public class DCCController {
     @Resource
     private DccConfigPublisher dccConfigPublisher;
 
+    /**
+     * 动态值变更入口：
+     * curl "http://127.0.0.1:8091/api/v1/gbm/dcc/update_config?key=downgradeSwitch&value=1"
+     * curl "http://127.0.0.1:8091/api/v1/gbm/dcc/update_config?key=cutRange&value=0"
+     * curl "http://127.0.0.1:8091/api/v1/gbm/dcc/update_config?key=rateLimiterSwitch&value=close"
+     * curl "http://127.0.0.1:8091/api/v1/gbm/dcc/update_config?key=rateLimiterSwitch&value=open"
+     */
     @RequestMapping(value = "update_config", method = RequestMethod.GET)
     public Response<Boolean> updateConfig(@RequestParam String key, @RequestParam String value) {
         try {
