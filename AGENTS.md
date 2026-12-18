@@ -24,7 +24,9 @@
   - `PO` 对应表结构；新增 `Service` 入口入参/出参与策略/仓储内部流转统一使用纯 `BO`（如 `TradeRefundBO` / `TradeRefundResultBO`）；`DTO` 仅用于 Controller / MQ / RPC 跨界传输，不向策略与仓储层透传（既有正向 `ITradeService` 保持兼容）；`VO` 仅用于前端视图对象。
   - 严禁引入原课程 DDD 缝合命名或包装壳（如 `*CommandBO`、`*Entity`、`*Aggregate`、`*EnumVO`）。
 - **核心编码硬规约**：金额统一使用 `BigDecimal`（严禁 `double` / `new BigDecimal(double)`）；线程池统一复用 `ThreadPoolConfig`（禁用 `Executors`）；`equals` 常量放前面防 NPE；关键状态翻转与计数更新必须带旧状态 CAS 与下界守卫。
-- **GitHub Flow 分支工作流**：`main` 永远保持最新、可构建且 CI 全绿；每次新功能、修复或工程改造均从最新 `main` 切短生命周期分支（`feat/<章节或主题>`、`fix/<主题>`、`chore/<主题>`），完成后推送并提 PR，待 GitHub Actions CI 通过后合并回 `main` 并删除远程及本地已合并分支。
+- **GitHub Flow 分级分支工作流（Solo Hybrid）**：`main` 永远保持最新、可构建且 CI 全绿：
+  - **整节功能、重构、工程改造或涉及状态机/事务/SQL/多文件的改动**：从最新 `main` 切短生命周期分支（`feat/<章节或主题>`、`fix/<主题>`、`chore/<主题>`），完成后推送并通过 `gh` CLI 提轻量 PR，待 GitHub Actions CI 通过后合并回 `main` 并删除远程及本地已合并分支；
+  - **纯文档勘误、错别字、注释或 1~2 个文件内的极小修复**：允许按需直接小步提交至 `main`（凡改动业务代码/SQL/单测，推送前须本地先跑绿 `*UnitTest`，严禁将红灯推入 `main`）。
 - **安全边界**：真实 `application-local.yml`、`application-prod.yml`、`docs/natapp/config.ini` 与二进制均已 `.gitignore`，严禁入库或将密钥/密码写入文档。
 
 ## 2. 迭代工作流（小步增量，一节一步）
