@@ -6,8 +6,10 @@ import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.mapper.IGroupBuyOrderDao;
 import com.sirius.mapper.IGroupBuyOrderListDao;
+import com.sirius.mapper.INotifyTaskDao;
 import com.sirius.model.bo.GroupBuyTeamBO;
 import com.sirius.model.bo.MarketPayOrderBO;
+import com.sirius.model.bo.NotifyTaskBO;
 import com.sirius.model.bo.TradeRefundBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.model.bo.TradeRefundResultBO;
@@ -44,12 +46,15 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ThreadPoolExecutor;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,6 +68,9 @@ public class TradeRefundFlowUnitTest {
 
     private IGroupBuyOrderDao groupBuyOrderDao;
     private IGroupBuyOrderListDao groupBuyOrderListDao;
+    private INotifyTaskDao notifyTaskDao;
+    private ITradeTaskService tradeTaskService;
+    private ThreadPoolExecutor threadPoolExecutor;
     private TradeRepository realTradeRepository;
     private TradeRefundServiceImpl tradeRefundService;
 
@@ -70,14 +78,27 @@ public class TradeRefundFlowUnitTest {
     public void setUp() {
         groupBuyOrderDao = Mockito.mock(IGroupBuyOrderDao.class);
         groupBuyOrderListDao = Mockito.mock(IGroupBuyOrderListDao.class);
+        notifyTaskDao = Mockito.mock(INotifyTaskDao.class);
+        tradeTaskService = Mockito.mock(ITradeTaskService.class);
+        threadPoolExecutor = Mockito.mock(ThreadPoolExecutor.class);
+
+        doAnswer(invocation -> {
+            Runnable runnable = invocation.getArgument(0);
+            runnable.run();
+            return null;
+        }).when(threadPoolExecutor).execute(any(Runnable.class));
 
         realTradeRepository = new TradeRepository();
         ReflectionTestUtils.setField(realTradeRepository, "groupBuyOrderDao", groupBuyOrderDao);
         ReflectionTestUtils.setField(realTradeRepository, "groupBuyOrderListDao", groupBuyOrderListDao);
+        ReflectionTestUtils.setField(realTradeRepository, "notifyTaskDao", notifyTaskDao);
         ReflectionTestUtils.setField(realTradeRepository, "topicTeamSuccess", "topic.team_success");
+        ReflectionTestUtils.setField(realTradeRepository, "topicTeamRefund", "topic.team_refund");
 
         Unpaid2RefundStrategy unpaidStrategy = new Unpaid2RefundStrategy();
         ReflectionTestUtils.setField(unpaidStrategy, "tradeRepository", realTradeRepository);
+        ReflectionTestUtils.setField(unpaidStrategy, "tradeTaskService", tradeTaskService);
+        ReflectionTestUtils.setField(unpaidStrategy, "threadPoolExecutor", threadPoolExecutor);
 
         Map<String, IRefundOrderStrategy> strategyMap = new HashMap<>();
         strategyMap.put("unpaid2RefundStrategy", unpaidStrategy);
@@ -97,12 +118,16 @@ public class TradeRefundFlowUnitTest {
                 RefundType.getRefundType(GroupBuyOrderStatus.progress, TradeOrderStatus.COMPLETE));
         Assertions.assertEquals(RefundType.PAID_FORMED,
                 RefundType.getRefundType(GroupBuyOrderStatus.complete, TradeOrderStatus.COMPLETE));
+        Assertions.assertEquals(RefundType.PAID_FORMED,
+                RefundType.getRefundType(GroupBuyOrderStatus.COMPLETE_FAIL, TradeOrderStatus.COMPLETE));
 
         GroupBuyOrderStatus[] invalidTeams = {
-                GroupBuyOrderStatus.complete, GroupBuyOrderStatus.fail, GroupBuyOrderStatus.fail, null
+                GroupBuyOrderStatus.complete, GroupBuyOrderStatus.COMPLETE_FAIL,
+                GroupBuyOrderStatus.fail, GroupBuyOrderStatus.fail, null
         };
         TradeOrderStatus[] invalidOrders = {
-                TradeOrderStatus.CREATE, TradeOrderStatus.CREATE, TradeOrderStatus.COMPLETE, TradeOrderStatus.CREATE
+                TradeOrderStatus.CREATE, TradeOrderStatus.CREATE,
+                TradeOrderStatus.CREATE, TradeOrderStatus.COMPLETE, TradeOrderStatus.CREATE
         };
         for (int i = 0; i < invalidTeams.length; i++) {
             try {
@@ -138,6 +163,8 @@ public class TradeRefundFlowUnitTest {
         when(groupBuyOrderDao.queryGroupBuyTeamByTeamId("15721600")).thenReturn(teamRecord);
         when(groupBuyOrderListDao.unpaid2Refund(any(GroupBuyOrderList.class))).thenReturn(1);
         when(groupBuyOrderDao.unpaid2Refund(any(GroupBuyOrder.class))).thenReturn(1);
+        when(tradeTaskService.execNotifyJob(any(NotifyTaskBO.class)))
+                .thenReturn(Collections.singletonMap("successCount", 1));
 
         TradeRefundResultBO result = tradeRefundService.refundOrder(TradeRefundBO.builder()
                 .userId("xfg02")
@@ -214,24 +241,6 @@ public class TradeRefundFlowUnitTest {
             Assertions.fail("查无团记录应抛 E0104");
         } catch (AppException e) {
             Assertions.assertEquals(ResponseCode.E0104.getCode(), e.getCode());
-        }
-    }
-
-    @Test
-    public void test_placeholderStrategiesFailFastInsteadOfFakeSuccess() throws Exception {
-        GroupBuyOrderList paidOrder = GroupBuyOrderList.builder()
-                .userId("xfg02").teamId("15721600").orderId("630306594433")
-                .status(TradeOrderStatus.COMPLETE.getCode()).build();
-        when(groupBuyOrderListDao.queryGroupBuyOrderRecordByOutTradeNo(any())).thenReturn(paidOrder);
-
-        // 41/2-27 已落地 Paid2RefundStrategy（见 PaidUnformedRefundUnitTest），此处继续守卫尚未实现的 PaidTeam2RefundStrategy
-        when(groupBuyOrderDao.queryGroupBuyTeamByTeamId("15721600")).thenReturn(
-                GroupBuyOrder.builder().teamId("15721600").status(GroupBuyOrderStatus.complete.getCode()).notifyType("MQ").build());
-        try {
-            tradeRefundService.refundOrder(TradeRefundBO.builder().userId("xfg02").outTradeNo("o1").build());
-            Assertions.fail("PaidTeam2RefundStrategy 必须快速失败，不能返回假 SUCCESS");
-        } catch (UnsupportedOperationException expected) {
-            Assertions.assertTrue(expected.getMessage().contains("已支付已成团"));
         }
     }
 

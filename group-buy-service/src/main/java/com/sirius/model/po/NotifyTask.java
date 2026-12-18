@@ -24,6 +24,8 @@ public class NotifyTask {
     private Long activityId;
     /** 拼单组队ID */
     private String teamId;
+    /** 回调种类 */
+    private String notifyCategory;
     /** 回调类型：HTTP、MQ。 */
     private String notifyType;
     /** MQ 路由键。 */
@@ -36,6 +38,8 @@ public class NotifyTask {
     private Integer notifyStatus;
     /** 参数对象 */
     private String parameterJson;
+    /** 唯一标识（用于一团多任务防重与精准定位） */
+    private String uuid;
     /** 创建时间 */
     private Date createTime;
     /** 更新时间 */

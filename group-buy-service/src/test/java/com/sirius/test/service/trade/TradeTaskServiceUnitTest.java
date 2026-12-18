@@ -56,14 +56,16 @@ public class TradeTaskServiceUnitTest {
 
     @Test
     public void test_execNotifyJobOverloadsAndNullGuard() throws Exception {
-        NotifyTaskBO t1 = NotifyTaskBO.builder().teamId("team01").notifyCount(0).notifyType("MQ").build();
-        NotifyTaskBO t2 = NotifyTaskBO.builder().teamId("team02").notifyCount(0).notifyType("HTTP").build();
+        NotifyTaskBO t1 = NotifyTaskBO.builder()
+                .teamId("team01").uuid("team01_trade_settlement_o1").notifyCount(0).notifyType("MQ").build();
+        NotifyTaskBO t2 = NotifyTaskBO.builder()
+                .teamId("team02").uuid("team02_trade_settlement_o2").notifyCount(0).notifyType("HTTP").build();
 
         when(tradeRepository.queryUnExecutedNotifyTaskList()).thenReturn(Collections.singletonList(t1));
         when(tradeRepository.queryUnExecutedNotifyTaskList("team02")).thenReturn(Collections.singletonList(t2));
         when(notificationClient.groupBuyNotify(any(NotifyTaskBO.class))).thenReturn(NotifyResult.SUCCESS.getCode());
-        when(tradeRepository.updateNotifyTaskStatusSuccess("team01")).thenReturn(1);
-        when(tradeRepository.updateNotifyTaskStatusSuccess("team02")).thenReturn(1);
+        when(tradeRepository.updateNotifyTaskStatusSuccess(t1)).thenReturn(1);
+        when(tradeRepository.updateNotifyTaskStatusSuccess(t2)).thenReturn(1);
 
         Map<String, Integer> allResult = tradeTaskService.execNotifyJob();
         Assertions.assertEquals(Integer.valueOf(1), allResult.get("waitCount"));
@@ -86,10 +88,10 @@ public class TradeTaskServiceUnitTest {
 
     @Test
     public void test_execNotifyJobStateTransitionsAndFiveAttemptThreshold() throws Exception {
-        NotifyTaskBO okTask = NotifyTaskBO.builder().teamId("t_ok").notifyCount(0).build();
-        NotifyTaskBO retryTask = NotifyTaskBO.builder().teamId("t_retry").notifyCount(3).build();
-        NotifyTaskBO errorTask = NotifyTaskBO.builder().teamId("t_err").notifyCount(4).build();
-        NotifyTaskBO lockBusyTask = NotifyTaskBO.builder().teamId("t_busy").notifyCount(1).build();
+        NotifyTaskBO okTask = NotifyTaskBO.builder().teamId("t_same").uuid("t_same_u1").notifyCount(0).build();
+        NotifyTaskBO retryTask = NotifyTaskBO.builder().teamId("t_same").uuid("t_same_u2").notifyCount(3).build();
+        NotifyTaskBO errorTask = NotifyTaskBO.builder().teamId("t_same").uuid("t_same_u3").notifyCount(4).build();
+        NotifyTaskBO lockBusyTask = NotifyTaskBO.builder().teamId("t_same").uuid("t_same_u4").notifyCount(1).build();
 
         when(tradeRepository.queryUnExecutedNotifyTaskList())
                 .thenReturn(Arrays.asList(okTask, retryTask, errorTask, lockBusyTask));
@@ -99,9 +101,9 @@ public class TradeTaskServiceUnitTest {
         when(notificationClient.groupBuyNotify(errorTask)).thenReturn(NotifyResult.ERROR.getCode());
         when(notificationClient.groupBuyNotify(lockBusyTask)).thenReturn(NotifyResult.NULL.getCode());
 
-        when(tradeRepository.updateNotifyTaskStatusSuccess("t_ok")).thenReturn(1);
-        when(tradeRepository.updateNotifyTaskStatusRetry("t_retry")).thenReturn(1);
-        when(tradeRepository.updateNotifyTaskStatusError("t_err")).thenReturn(1);
+        when(tradeRepository.updateNotifyTaskStatusSuccess(okTask)).thenReturn(1);
+        when(tradeRepository.updateNotifyTaskStatusRetry(retryTask)).thenReturn(1);
+        when(tradeRepository.updateNotifyTaskStatusError(errorTask)).thenReturn(1);
 
         Map<String, Integer> stats = tradeTaskService.execNotifyJob();
 
@@ -110,12 +112,12 @@ public class TradeTaskServiceUnitTest {
         Assertions.assertEquals(Integer.valueOf(1), stats.get("retryCount"));
         Assertions.assertEquals(Integer.valueOf(1), stats.get("errorCount"));
 
-        verify(tradeRepository, times(1)).updateNotifyTaskStatusSuccess("t_ok");
-        verify(tradeRepository, times(1)).updateNotifyTaskStatusRetry("t_retry");
-        verify(tradeRepository, times(1)).updateNotifyTaskStatusError("t_err");
-        verify(tradeRepository, never()).updateNotifyTaskStatusSuccess("t_busy");
-        verify(tradeRepository, never()).updateNotifyTaskStatusRetry("t_busy");
-        verify(tradeRepository, never()).updateNotifyTaskStatusError("t_busy");
+        verify(tradeRepository, times(1)).updateNotifyTaskStatusSuccess(okTask);
+        verify(tradeRepository, times(1)).updateNotifyTaskStatusRetry(retryTask);
+        verify(tradeRepository, times(1)).updateNotifyTaskStatusError(errorTask);
+        verify(tradeRepository, never()).updateNotifyTaskStatusSuccess(lockBusyTask);
+        verify(tradeRepository, never()).updateNotifyTaskStatusRetry(lockBusyTask);
+        verify(tradeRepository, never()).updateNotifyTaskStatusError(lockBusyTask);
     }
 
     @Test

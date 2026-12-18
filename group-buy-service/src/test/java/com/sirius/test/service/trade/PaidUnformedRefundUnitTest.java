@@ -14,6 +14,7 @@ import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.model.bo.TradeRefundResultBO;
 import com.sirius.model.enums.NotifyType;
 import com.sirius.model.enums.RefundType;
+import com.sirius.model.enums.TaskNotifyCategory;
 import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.model.po.GroupBuyOrder;
 import com.sirius.model.po.GroupBuyOrderList;
@@ -171,10 +172,12 @@ public class PaidUnformedRefundUnitTest {
         NotifyTask savedTask = taskPoCaptor.getValue();
         Assertions.assertEquals(Long.valueOf(100123L), savedTask.getActivityId());
         Assertions.assertEquals("15721600", savedTask.getTeamId());
+        Assertions.assertEquals(TaskNotifyCategory.TRADE_PAID2REFUND.getCode(), savedTask.getNotifyCategory());
         Assertions.assertEquals(NotifyType.MQ.getCode(), savedTask.getNotifyType());
         Assertions.assertEquals("topic.team_refund", savedTask.getNotifyMQ());
         Assertions.assertEquals(Integer.valueOf(0), savedTask.getNotifyCount());
         Assertions.assertEquals(Integer.valueOf(0), savedTask.getNotifyStatus());
+        Assertions.assertEquals("15721600_trade_paid2refund_630306594433", savedTask.getUuid());
 
         JSONObject payload = JSON.parseObject(savedTask.getParameterJson());
         Assertions.assertEquals(RefundType.PAID_UNFORMED.getCode(), payload.getString("type"));
@@ -186,6 +189,7 @@ public class PaidUnformedRefundUnitTest {
         NotifyTaskBO dispatched = taskBoCaptor.getValue();
         Assertions.assertEquals("15721600", dispatched.getTeamId());
         Assertions.assertEquals("topic.team_refund", dispatched.getNotifyMQ());
+        Assertions.assertEquals(savedTask.getUuid(), dispatched.getUuid());
         Assertions.assertEquals(savedTask.getParameterJson(), dispatched.getParameterJson());
     }
 
