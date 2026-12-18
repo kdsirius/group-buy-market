@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>商品下单支付页</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f7f7f7;
+            text-align: center;
+        }
+        .container {
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #fff;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        .product-info {
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: center;
+        }
+        .product-info h2 {
+            margin: 0;
+            margin-bottom: 5px;
+        }
+        .product-info img {
+            width: 350px;
+            margin: 10px 0;
+        }
+        .product-info .desc {
+            color: #888;
+            font-size: 14px;
+        }
+        .product-info p.price {
+            font-size: 36px;
+            font-weight: bold;
+            color: red;
+            margin: 0;
+            margin-top: 20px;
+        }
+        .order-button {
+            display: block;
+            width: calc(100% - 40px);
+            padding: 10px;
+            margin: 10px auto;
+            font-size: 16px;
+            color: #fff;
+            background-color: #007bff;
+            border: none;
+            cursor: pointer;
+            border-radius: 20px;
+        }
+        .order-button:hover {
+            background-color: #0056b3;
+        }
+        .account-info {
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            display: block;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="product-info">
+        <h2>测试商品</h2>
+        <img src="images/sku-keyboard-001.png" alt="测试商品图">
+        <p class="desc">这是一个测试商品</p>
+        <p class="price">¥1.68</p>
+    </div>
+    <button id="orderButton" class="order-button">立即下单「沙箱支付」</button>
+    <span class="account-info" id="accountInfo"></span>
+</div>
+
+<script>
+    // 页面与后端同源（都挂在 localhost:8080），用相对路径，自动避开跨域与 cookie 域错位。
+    const BASE_URL = '';
+    // 商品 mock 固定 10001（MockProductClient 占位实现只认这个，与后端 3-4 教程测试口径一致）
+    const PRODUCT_ID = '10001';
+
+    function getCookie(name) {
+        let cookieArr = document.cookie.split(";");
+        for (let i = 0; i < cookieArr.length; i++) {
+            let cookiePair = cookieArr[i].split("=");
+            if (name === cookiePair[0].trim()) {
+                return decodeURIComponent(cookiePair[1]);
+            }
+        }
+        return null;
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const userId = getCookie("loginToken");
+        const accountInfo = document.getElementById('accountInfo');
+        if (userId) {
+            accountInfo.textContent = '当前用户：' + userId;
+        } else {
+            // 没登录先去登录页
+            window.location.href = "login.html";
+            return;
+        }
+
+        document.getElementById('orderButton').addEventListener('click', function () {
+            // 1. 调后端下单：返回的 data 是支付宝自动提交的 form HTML
+            fetch(BASE_URL + '/api/v1/alipay/create_pay_order', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    userId: userId,
+                    productId: PRODUCT_ID
+                })
+            })
+            .then(response => response.json())
+            .then(json => {
+                if (json.code === "0000") {
+                    // 2. 把支付表单 HTML 拼进页面，表单自带的脚本会自动 submit 跳沙箱收银台
+                    document.body.innerHTML += json.data;
+                    document.forms[0].submit();
+                } else {
+                    alert('下单失败：' + json.info);
+                    console.error('下单失败:', json.info);
+                }
+            })
+            .catch(error => {
+                alert('请求异常，请确认后端已启动');
+                console.error('Error:', error);
+            });
+        });
+    });
+</script>
+</body>
+</html>

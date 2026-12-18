@@ -1,0 +1,7 @@
+[default]
+# 请前往 https://natapp.cn 申请免费/付费隧道，并将 authtoken 填入下方后，
+# 复制本文件为同目录下的 config.ini（config.ini 已被 .gitignore 忽略，不会入库）。
+authtoken=你的natapp_authtoken
+log=none
+loglevel=ERROR
+http_proxy=

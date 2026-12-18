@@ -1,0 +1,35 @@
+# 复制为同目录 application-local.yml 后填写本机真实配置（真实文件已被 .gitignore 忽略，不会入库）。
+# 端口、RabbitMQ 拓扑、渠道号、MyBatis 与日志等公共配置已定义在 application.yml。
+spring:
+  datasource:
+    username: root
+    password: <你的本地MySQL密码>
+    url: jdbc:mysql://127.0.0.1:3306/s-pay-mall-market?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    type: com.zaxxer.hikari.HikariDataSource
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: <你的本地RabbitMQ用户名>
+    password: <你的本地RabbitMQ密码>
+
+app:
+  config:
+    group-buy-market:
+      api-url: http://127.0.0.1:8091/
+
+weixin:
+  config:
+    originalid: <你的微信测试号原始ID>
+    token: <你的微信接口验证Token>
+    app-id: <你的微信测试号AppID>
+    app-secret: <你的微信测试号AppSecret>
+    template_id: <你的微信模板消息ID>
+
+alipay:
+  app_id: <你的支付宝沙箱APPID>
+  merchant_private_key: <你的应用私钥一整行>
+  alipay_public_key: <你的支付宝公钥一整行>
+  notify_url: http://<你的natapp域名>/api/v1/alipay/alipay_notify_url
+  return_url: http://127.0.0.1:8080/html/index.html
+  gatewayUrl: https://openapi-sandbox.dl.gateway.alipaydev.com/gateway.do

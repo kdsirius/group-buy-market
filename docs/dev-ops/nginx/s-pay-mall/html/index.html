@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼团商城 · 商品详情</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f7f7f7; color: #292929; font-family: "Microsoft YaHei", sans-serif; }
+        .container { max-width: 640px; margin: 0 auto; padding: 24px 20px 120px; }
+        .account { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: #666; overflow-wrap: anywhere; }
+        a { color: #ad440e; }
+        .product-info { margin: 20px 0; padding: 24px; background: #fff; border-radius: 12px; }
+        .product-info img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+        h1 { font-size: 24px; line-height: 1.5; }
+        .label { color: #ad440e; font-size: 12px; letter-spacing: 2px; }
+        .price { margin: 16px 0 8px; font-size: 32px; font-weight: bold; color: #ce4b0c; }
+        .original-price { margin-left: 12px; font-size: 14px; font-weight: normal; color: #888; }
+        .promotion-text, .group-status, .notice { color: #666; font-size: 13px; line-height: 1.8; }
+        .group-list { background: #fff; border-radius: 12px; padding: 0 18px; }
+        .group-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid #eee; }
+        .group-item:last-child { border-bottom: 0; }
+        .user-info { font-size: 14px; overflow-wrap: anywhere; }
+        .countdown { color: #ad440e; font-variant-numeric: tabular-nums; }
+        button { border: none; border-radius: 8px; padding: 12px 16px; cursor: pointer; font: inherit; }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #ad440e; outline-offset: 3px; }
+        .group-btn, .group-buy, #completePayment { background: #d95111; color: #fff; }
+        .group-btn { flex-shrink: 0; font-size: 13px; }
+        .action-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 640px; display: flex; gap: 12px; padding: 16px 20px; background: #fff; box-shadow: 0 -3px 16px #0000000a; }
+        .action-btn { flex: 1; }
+        .buy-alone { background: #fbe9df; color: #ad440e; }
+        .error-message { color: #b32424; padding: 12px; background: #fff0f0; border-radius: 8px; }
+        [hidden] { display: none !important; }
+        dialog { width: calc(100% - 40px); max-width: 430px; border: 0; border-radius: 12px; padding: 24px; }
+        dialog::backdrop { background: #0008; }
+        dialog h2 { margin-top: 0; }
+        #paymentAmount { color: #ce4b0c; font-size: 26px; font-weight: bold; }
+        .button-group { display: flex; gap: 12px; margin-top: 24px; }
+        .button-group button { flex: 1; }
+        @media (max-width: 380px) { .container { padding-left: 12px; padding-right: 12px; } h1 { font-size: 20px; } .action-btn { font-size: 13px; } }
+    </style>
+</head>
+<body>
+<main class="container">
+    <header class="account">
+        <span id="accountInfo"></span>
+        <a href="login.html">重新扫码</a>
+    </header>
+    <section class="product-info" aria-labelledby="productTitle">
+        <img src="images/sku-keyboard-001.png" alt="商城测试商品示意图">
+        <p class="label">S PAY MALL / 拼团沙箱</p>
+        <h1 id="productTitle">MyBatisBook · 拼团对接演示商品</h1>
+        <p class="price"><span id="groupPrice">价格加载中</span><del class="original-price" id="originalPrice"></del></p>
+        <p class="promotion-text" id="promotionText">正在查询营销信息…</p>
+        <p class="notice">单独购买走原价，开团或参团享活动价；下单后进入支付宝沙箱，不使用真实资金。</p>
+    </section>
+    <p id="pageError" class="error-message" role="alert" hidden></p>
+    <h2>正在拼团</h2>
+    <section class="group-list" aria-label="可参与的团"></section>
+    <p class="notice">页面回跳不代表已付款；支付及成团结果以服务端回调和订单记录为准。</p>
+</main>
+<footer class="action-bar">
+    <button class="action-btn buy-alone" disabled>单独购买</button>
+    <button class="action-btn group-buy" disabled>开团购买</button>
+</footer>
+<dialog id="paymentModal" aria-labelledby="paymentTitle">
+    <h2 id="paymentTitle">确认沙箱支付</h2>
+    <p id="paymentAmount"></p>
+    <p id="outTradeNo"></p>
+    <p id="paymentNotice" class="notice">金额来自商城返回的支付表单；确认后跳转支付宝沙箱。取消只关闭窗口，不会撤销已创建的订单或释放团名额。</p>
+    <div class="button-group">
+        <button id="cancelPayment" type="button">暂不支付</button>
+        <button id="completePayment" type="button">前往沙箱</button>
+    </div>
+</dialog>
+<script src="js/index.js"></script>
+</body>
+</html>

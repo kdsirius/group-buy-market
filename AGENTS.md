@@ -1,81 +1,51 @@
-# 拼团项目协作规则
+# 拼团交易平台 — 工程协作规范（AGENTS.md）
 
-## ① 开始之前
+> 本仓库采用 **Vibe Engineering 2.0（小步增量 + 自动化单测护栏 + 现态文档）** 开发模式。所有回复使用中文。
 
-- 使用中文；先执行 `git status --short`，保留用户已有改动。提交、推送需用户明确要求。
-- 本仓库是用户手敲的学习工程，不是让代理代做的交付工程。修改业务实现前取得用户明确授权。
-- `reference/` 和 `docs/orgin-tutorial/` 只读；对照参考分支使用 `git show`、`git diff`，不切换或改写参考工作区。
-- 配置中的密码、地址等仅用于本地核对，不复制到教程。实验副本与运行产物放仓库外。
+## 1. 仓库地图与架构红线
 
-## ② 仓库地图
+单仓库三模块 Spring Boot 2.7.12（JDK 8）MVC Monorepo：
 
-| 区域 | 职责 / 入口 |
+| 路径 | 职责 / 入口 |
 | --- | --- |
-| `group-buy-market-api` | 外部接口与 DTO |
-| `group-buy-market-app` | 启动、Spring 配置、资源、现有测试 |
-| `group-buy-market-domain` | activity、tag、trade 的业务模型、服务及仓储接口 |
-| `group-buy-market-infrastructure` | 仓储实现、DAO、Redis 等基础设施 |
-| `group-buy-market-trigger` | HTTP 等触发入口 |
-| `group-buy-market-types` | 通用类型与设计模式框架 |
-| `docs/study` | 带练教程；写作前读取当地 `AGENTS.md` |
-| `docs/learning-guide.md` | 学习进度唯一记录；每次授课、验收、续课前读取 |
-| `docs/branch-map.md` | 作者学习顺序及参考分支；定位章节时读取 |
-| `docs/orgin-tutorial/AGENTS.md` | 原始教程索引；备课时据此读取对应原文 |
-| `reference` | 只读成熟实现；进入前读取当地 `AGENTS.md` |
+| `pom.xml` | 根聚合 POM（按顺序聚合以下三模块） |
+| `common-wrench-starter/` | 自研轻量级 Spring Boot Starter（标准薄 JAR，包根 `com.sirius.wrench`，提供 DCC 动态配置与原生 Advisor 动态限流；**严禁加 repackage/shade**） |
+| `group-buy-service/` | 拼团营销服务（`GroupBuyApplication`，端口 `8091`，库 `group_buy_market`） |
+| `s-pay-mall-service/` | 商城支付对接服务（`SPayMallApplication`，端口 `8080`，库 `s-pay-mall-market`） |
+| `docs/dev-ops/` | MySQL 脚本、Nginx/前端页（`group-buy/`、`s-pay-mall/`）、Docker 编排 |
+| `docs/arch/` | **AI 必读现态真相文档**（`system-overview.md`、`invariants.md`），每次改动后就地同步更新 |
+| `docs/adr/` | 单节极简决策与验证卡（每节 30~50 行，按需查阅） |
+| `docs/learning-guide.md` | 章节进度与演进路线唯一记录 |
+| `docs/branch-map.md` | 原课程章节 ↔ 参考分支对照表 |
 
-`reference/` 被现有 `.gitignore` 整体排除，其 `AGENTS.md` 仅本地生效；跨环境时仍以本文件的只读规则为底线，不为跟踪该文件自动修改忽略规则。
+- **严格只读区**：`reference/`、`docs/orgin-tutorial/`（已 `.gitignore` 本地保留）及原独立商城 `E:\dev\java\group-buy-market\s-pay-mall` 严禁修改；查阅参考分支仅用 `git -C reference/... diff / show`。
+- **MVC 分层边界**：`controller / mq / job` → `service` → `repository / client` → `mapper / model`。禁止入口层绕过 `service` 直接写表，禁止下层反向依赖上层。
+- **命名与清晰分层规范（纯 MVC，不引入 DDD 壳子）**：
+  - `PO` 对应表结构；新增 `Service` 入口入参/出参与策略/仓储内部流转统一使用纯 `BO`（如 `TradeRefundBO` / `TradeRefundResultBO`）；`DTO` 仅用于 Controller / MQ / RPC 跨界传输，不向策略与仓储层透传（既有正向 `ITradeService` 保持兼容）；`VO` 仅用于前端视图对象。
+  - 严禁引入原课程 DDD 缝合命名或包装壳（如 `*CommandBO`、`*Entity`、`*Aggregate`、`*EnumVO`）。
+- **核心编码硬规约**：金额统一使用 `BigDecimal`（严禁 `double` / `new BigDecimal(double)`）；线程池统一复用 `ThreadPoolConfig`（禁用 `Executors`）；`equals` 常量放前面防 NPE；关键状态翻转与计数更新必须带旧状态 CAS 与下界守卫。
+- **GitHub Flow 分支工作流**：`main` 永远保持最新、可构建且 CI 全绿；每次新功能、修复或工程改造均从最新 `main` 切短生命周期分支（`feat/<章节或主题>`、`fix/<主题>`、`chore/<主题>`），完成后推送并提 PR，待 GitHub Actions CI 通过后合并回 `main` 并删除远程及本地已合并分支。
+- **安全边界**：真实 `application-local.yml`、`application-prod.yml`、`docs/natapp/config.ini` 与二进制均已 `.gitignore`，严禁入库或将密钥/密码写入文档。
 
-以下箭头表示编译依赖，不是运行时调用顺序。沿用现有 POM，不因教学另建分层：
+## 2. 迭代工作流（小步增量，一节一步）
 
-```mermaid
-flowchart TD
-    app[group-buy-market-app] --> trigger[group-buy-market-trigger]
-    app --> infra[group-buy-market-infrastructure]
-    trigger --> domain[group-buy-market-domain]
-    trigger --> api[group-buy-market-api]
-    trigger --> types[group-buy-market-types]
-    infra --> domain
-    domain --> types
-```
+1. **短 Spec 对齐**：先只读调研 `git status --short`、`docs/arch/`、相关源码及原课程增量，向用户汇报**本节目标、边界、核心 20% 风险取舍与拟补 `*UnitTest` 清单**；未经用户确认不修改业务代码。
+2. **AI 落盘 + 回归护栏**：获确认后按 MVC 实现业务代码（保留必要中文职责/取舍注释），并将本节核心边界沉淀为**零外部依赖的纯内存 `*UnitTest`** 存入主仓库。
+3. **验证与文档同步**：运行全量构建与 `*UnitTest` 回归，并做至少 1 项关键行破坏性实验验证测试非空断言；就地更新 `docs/arch/` 现态文档、写入 30~50 行 `docs/adr/` 决策卡、更新 `docs/learning-guide.md`。
+4. **用户 5 分钟体感验收**：提供 Apifox / Postman / 页面点点点或 IDEA 单方法运行步骤（与库表/响应预期），由用户按需运行与调试。
+5. **授权提交与推送**：提交前展示待提交文件清单（含排除项）与提交信息，经用户明确同意后执行 `git add` / `git commit`；`git push`、切分支、合并、PR / Issue（`gh` CLI 路径 `C:\Program Files\GitHub CLI\gh.exe`）须用户明确授权。
 
-禁止新增 domain 对 infrastructure、trigger、app 的反向依赖。领域通过自己定义的仓储接口使用基础设施。
+## 3. 构建、测试分层与护栏红线
 
-## ③ 工作模式
-
-| 区域 | 写作者 | 代理角色 |
-| --- | --- | --- |
-| 后端业务代码 | 用户手敲 | 导师、定位问题、审阅；获明确授权才代写 |
-| 前端页面与交互 | AI 实现，用户读关键代码 | 用户已授权直接实现；验证后简讲请求、响应、渲染链路，不要求手敲样式 |
-| 教学文档与进度 | 代理 | 读原文和对应分支、核对用户真实代码、写教程并记录验证证据 |
-| 参考资料 | 原作者 | 只读对照 |
-
-流程：教程 → 用户阅读、必要练习与自测 → 代理验收 → 用户修订 → 验收通过后明确汇报结论并停下 → 用户自行提交 Git → 用户确认已提交并要求继续后，才开始下一节。验收结论须区分已验证范围与未验证项；不能未核查就笼统说“代码没有问题”，也不在批改结束后自动备课或交付下一节。
-
-## ④ 硬性规则
-
-- 学习指南统一记录教学目标、章节边界、欠账和验收状态；其他索引与记忆只作指针，不另记一份进度。
-- 先读用户真实文件再讲签名、路径与行为；以对应章节分支为准，不能把参考 master 的后续能力算到当前节。
-- 章节命名及参考映射与原教程一一对应，默认按作者学习序号推进，不按小节号重排；用户明确确认的学习顺序调整以 `docs/learning-guide.md` 为准，不能用默认顺序覆盖该决定。
-- 用户以 IDEA 读现有代码为主；卡住的机制另做小练习，不重抄整个项目。Java、Spring 基础随用随补。
-- 每次只交付当前节；业务、库表、分层、模式、并发和事务都需结合具体场景讲清，不能只罗列类名。
-- 只修改本次教学所需文件；发现历史缺口给出证据和影响，不顺手修业务代码。
-- 原文含付费资料版权限制；教程为本地学习笔记，外发或公开源码、原文及其衍生材料前需核对授权。
-
-## ⑤ 验证
-
-- 汇报区分：通过 / 失败 / 跳过 / 未运行；测试条数必须来自实际输出。历史完成不等于本轮已验收。
-- 在仓库外复制六模块和根 POM 再构建，避免污染用户工作区。复制代码不等于隔离数据库；业务测试必须使用独立测试库及 Redis 数据范围。
-- 截至本轮备课，根 POM 目标为 Java 8；终端默认 Java 为 21。优先选本机已有 JDK 8，与 IDEA 的 Project SDK、运行 JRE、Maven Runner JRE 分别核对。
-- `group-buy-market-app/pom.xml` 硬编码了 `skipTests=true`，`package` 成功不能证明测试执行；是否覆盖成功须看测试方法、数量及报告，不能仅凭参数推断。
-
-在副本根目录使用的构建命令：
-
-```bash
-mvn -o -DskipTests package
-```
-
-判据：六模块及父工程均为 SUCCESS，最终 BUILD SUCCESS；本命令明确跳过测试，不计为测试通过。实测记录见当前复习课的“验证记录”；离线依赖不足时如实记录，不自动安装或改配置。
-
-IDEA 验证：在确认独立测试数据后，选择教程指定的单个测试方法 Debug；记录输入、分支、结果与库表前后变化。不要直接运行整个 app 测试包，部分方法会写真实数据库、变更动态开关或持续等待。
-
-涉及实现改动的验收应在副本中构建、执行对应及全量测试并做至少一个关键行的破坏性实验；环境不具备时记录未验证项，不宣称通过。
+- **环境**：目标 JDK 8（本机 `D:\develop\JDK\jdk8`，终端默认 JDK 21，构建前须显式切换 `JAVA_HOME`）。
+- **测试分层约定（三模块 Surefire 已统一配置）**：
+  - `**/*UnitTest.java`：纯内存单元测试（JUnit 5 + Mockito，零 MySQL/Redis/MQ 依赖），`mvn test` 与 GitHub Actions CI（`.github/workflows/ci.yml`）默认全量执行。
+  - 现有连真实库的 `*Test.java`（`@SpringBootTest`）：不纳入默认 `mvn test`，仅由用户在确认测试数据隔离后在 IDEA 按需单方法运行。
+- **验证命令**（在仓外副本或纯净环境执行，避免污染工作区）：
+  ```powershell
+  $env:JAVA_HOME = "D:\develop\JDK\jdk8"; $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+  mvn -o -B clean test package
+  ```
+- **护栏红线（不可违背）**：
+  - **禁止静默删改旧单测**：严禁 AI 为让构建通过而偷偷删除、注释或放宽已有 `*UnitTest` 断言；若因业务变更确需修改旧断言，必须提前说明原因并获用户确认。
+  - **禁止捏造结果**：汇报必须如实区分 通过 / 失败 / 跳过 / 未运行，测试条数须来自真实输出。
