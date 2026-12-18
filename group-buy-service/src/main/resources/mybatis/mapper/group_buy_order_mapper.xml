@@ -107,4 +107,17 @@
         ]]>
     </update>
 
+    <update id="paid2Refund" parameterType="com.sirius.model.po.GroupBuyOrder">
+        <![CDATA[
+        update group_buy_order
+        set lock_count = lock_count + #{lockCount},
+            complete_count = complete_count + #{completeCount},
+            update_time = now()
+        where team_id = #{teamId}
+          and status = 0
+          and lock_count + #{lockCount} >= 0
+          and complete_count + #{completeCount} >= 0
+        ]]>
+    </update>
+
 </mapper>

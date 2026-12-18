@@ -1,6 +1,6 @@
 package com.sirius.test.service.trade;
 
-import com.sirius.client.IGroupBuyNotificationClient;
+import com.sirius.service.trade.ITradeTaskService;
 import com.sirius.common.enums.GroupBuyOrderStatus;
 import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
@@ -224,15 +224,7 @@ public class TradeRefundFlowUnitTest {
                 .status(TradeOrderStatus.COMPLETE.getCode()).build();
         when(groupBuyOrderListDao.queryGroupBuyOrderRecordByOutTradeNo(any())).thenReturn(paidOrder);
 
-        when(groupBuyOrderDao.queryGroupBuyTeamByTeamId("15721600")).thenReturn(
-                GroupBuyOrder.builder().teamId("15721600").status(GroupBuyOrderStatus.progress.getCode()).notifyType("MQ").build());
-        try {
-            tradeRefundService.refundOrder(TradeRefundBO.builder().userId("xfg02").outTradeNo("o1").build());
-            Assertions.fail("Paid2RefundStrategy 必须快速失败，不能返回假 SUCCESS");
-        } catch (UnsupportedOperationException expected) {
-            Assertions.assertTrue(expected.getMessage().contains("已支付未成团"));
-        }
-
+        // 41/2-27 已落地 Paid2RefundStrategy（见 PaidUnformedRefundUnitTest），此处继续守卫尚未实现的 PaidTeam2RefundStrategy
         when(groupBuyOrderDao.queryGroupBuyTeamByTeamId("15721600")).thenReturn(
                 GroupBuyOrder.builder().teamId("15721600").status(GroupBuyOrderStatus.complete.getCode()).notifyType("MQ").build());
         try {
@@ -285,12 +277,12 @@ public class TradeRefundFlowUnitTest {
     public void test_lockMarketPayOrderStateGuardsAfterRemovingStatusZero() throws Exception {
         TradeRepository mockRepo = Mockito.mock(TradeRepository.class);
         IMarketService mockMarketService = Mockito.mock(IMarketService.class);
-        IGroupBuyNotificationClient mockNotifyClient = Mockito.mock(IGroupBuyNotificationClient.class);
+        ITradeTaskService mockTradeTaskService = Mockito.mock(ITradeTaskService.class);
 
         TradeServiceImpl tradeService = new TradeServiceImpl();
         ReflectionTestUtils.setField(tradeService, "repository", mockRepo);
         ReflectionTestUtils.setField(tradeService, "marketService", mockMarketService);
-        ReflectionTestUtils.setField(tradeService, "notificationClient", mockNotifyClient);
+        ReflectionTestUtils.setField(tradeService, "tradeTaskService", mockTradeTaskService);
 
         LockMarketPayOrderRequestDTO req = new LockMarketPayOrderRequestDTO();
         req.setUserId("xfg02");
@@ -336,7 +328,7 @@ public class TradeRefundFlowUnitTest {
         TradeServiceImpl tradeService = new TradeServiceImpl();
         ReflectionTestUtils.setField(tradeService, "repository", mockRepo);
         ReflectionTestUtils.setField(tradeService, "marketService", Mockito.mock(IMarketService.class));
-        ReflectionTestUtils.setField(tradeService, "notificationClient", Mockito.mock(IGroupBuyNotificationClient.class));
+        ReflectionTestUtils.setField(tradeService, "tradeTaskService", Mockito.mock(ITradeTaskService.class));
 
         when(mockRepo.isSCBlackIntercept("s01", "c01")).thenReturn(false);
         // 预先 stub 合法未过期拼团，确保对 CLOSE/COMPLETE 的拦截真正来自白名单守卫而非后续 team==null

@@ -92,6 +92,7 @@ public class TradeRefundServiceImpl implements ITradeRefundService {
                 .userId(refund.getUserId())
                 .orderId(orderId)
                 .teamId(teamId)
+                .activityId(team.getActivityId())
                 .build());
 
         return TradeRefundResultBO.builder()

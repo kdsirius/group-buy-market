@@ -28,4 +28,6 @@ public interface IGroupBuyOrderListDao {
     List<GroupBuyOrderList> queryInProgressUserGroupBuyOrderDetailListByRandom(GroupBuyOrderList request);
 
     int unpaid2Refund(GroupBuyOrderList groupBuyOrderListReq);
+
+    int paid2Refund(GroupBuyOrderList groupBuyOrderListReq);
 }

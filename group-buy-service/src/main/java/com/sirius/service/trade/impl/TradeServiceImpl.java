@@ -1,8 +1,6 @@
 package com.sirius.service.trade.impl;
 
-import com.sirius.client.IGroupBuyNotificationClient;
 import com.sirius.common.enums.ActivityStatus;
-import com.sirius.common.enums.NotifyResult;
 import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.PayActivity;
@@ -17,15 +15,13 @@ import com.sirius.model.enums.NotifyType;
 import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.repository.TradeRepository;
 import com.sirius.service.market.IMarketService;
+import com.sirius.service.trade.ITradeTaskService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @Service
@@ -35,7 +31,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
     private TradeRepository repository;
 
     @Resource
-    private IGroupBuyNotificationClient notificationClient;
+    private ITradeTaskService tradeTaskService;
 
     @Resource
     private IMarketService marketService;
@@ -186,7 +182,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
         boolean isNotify = repository.settlementMarketPayOrder(
                 request.getUserId(), team, request);
         if (isNotify) {
-            execSettlementNotifyJob(team.getTeamId());
+            tradeTaskService.execNotifyJob(team.getTeamId());
         }
 
         return SettlementMarketPayOrderResponseDTO.builder()
@@ -195,40 +191,6 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
                 .activityId(team.getActivityId())
                 .outTradeNo(request.getOutTradeNo())
                 .build();
-    }
-
-    @Override
-    public Map<String, Integer> execSettlementNotifyJob() throws Exception {
-        return executeNotifyTasks(repository.queryUnExecutedNotifyTaskList());
-    }
-
-    private Map<String, Integer> execSettlementNotifyJob(String teamId) throws Exception {
-        return executeNotifyTasks(repository.queryUnExecutedNotifyTaskList(teamId));
-    }
-
-    private Map<String, Integer> executeNotifyTasks(List<NotifyTaskBO> tasks) throws Exception {
-        int success = 0;
-        int retry = 0;
-        int error = 0;
-        for (NotifyTaskBO task : tasks) {
-            String response = notificationClient.groupBuyNotify(task);
-            if (NotifyResult.SUCCESS.getCode().equals(response)) {
-                success += repository.updateNotifyTaskStatusSuccess(task.getTeamId());
-            } else if (NotifyResult.ERROR.getCode().equals(response)) {
-                if (task.getNotifyCount() + 1 >= 5) {
-                    error += repository.updateNotifyTaskStatusError(task.getTeamId());
-                } else {
-                    retry += repository.updateNotifyTaskStatusRetry(task.getTeamId());
-                }
-            }
-        }
-
-        Map<String, Integer> result = new HashMap<>();
-        result.put("waitCount", tasks.size());
-        result.put("successCount", success);
-        result.put("retryCount", retry);
-        result.put("errorCount", error);
-        return result;
     }
 
     private void validateLockRequest(LockMarketPayOrderRequestDTO request) {

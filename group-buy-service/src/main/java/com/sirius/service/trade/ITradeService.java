@@ -5,8 +5,6 @@ import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
 import com.sirius.model.dto.response.SettlementMarketPayOrderResponseDTO;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 
-import java.util.Map;
-
 public interface ITradeService {
 
     LockMarketPayOrderResponseDTO lockMarketPayOrder(LockMarketPayOrderRequestDTO request)
@@ -14,8 +12,5 @@ public interface ITradeService {
 
     SettlementMarketPayOrderResponseDTO settlementMarketPayOrder(SettlementMarketPayOrderRequestDTO request)
             throws Exception;
-
-
-    Map<String, Integer> execSettlementNotifyJob() throws Exception;
 
 }
