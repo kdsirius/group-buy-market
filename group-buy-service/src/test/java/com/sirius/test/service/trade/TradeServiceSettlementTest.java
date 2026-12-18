@@ -31,8 +31,8 @@ public class TradeServiceSettlementTest {
         SettlementMarketPayOrderRequestDTO tradePaySuccessEntity = new SettlementMarketPayOrderRequestDTO();
         tradePaySuccessEntity.setSource("s01");
         tradePaySuccessEntity.setChannel("c01");
-        tradePaySuccessEntity.setUserId("xfg01");
-        tradePaySuccessEntity.setOutTradeNo("909000098121");
+        tradePaySuccessEntity.setUserId("xfg02");
+        tradePaySuccessEntity.setOutTradeNo("909000098122");
         tradePaySuccessEntity.setOutTradeTime(new Date());
 
         SettlementMarketPayOrderResponseDTO tradePaySettlementEntity = tradeService.settlementMarketPayOrder(tradePaySuccessEntity);

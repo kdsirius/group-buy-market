@@ -62,4 +62,25 @@ public class TradeRefundServiceTest {
         new CountDownLatch(1).await(5, TimeUnit.SECONDS);
     }
 
+    /**
+     * 42 / 2-28 已支付已成团退单验证：依次对同一已成团拼团的各笔已支付单执行退单（每次替换 userId / outTradeNo），
+     * 观察非末笔退单团状态变为 3(COMPLETE_FAIL)、末笔退单团状态变为 2(fail)，以及 notify_task 生成独立 uuid 并推送 MQ。
+     */
+    @Test
+    public void test_paidFormedRefundOrder() throws Exception {
+        TradeRefundBO refund = TradeRefundBO.builder()
+                .userId("xfg03")
+                .outTradeNo("909000098123")
+                .source("s01")
+                .channel("c01")
+                .build();
+
+        TradeRefundResultBO result = tradeRefundService.refundOrder(refund);
+
+        log.info("请求参数:{}", JSON.toJSONString(refund));
+        log.info("测试结果:{}", JSON.toJSONString(result));
+
+        new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+    }
+
 }

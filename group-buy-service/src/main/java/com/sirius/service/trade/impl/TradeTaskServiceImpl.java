@@ -66,14 +66,14 @@ public class TradeTaskServiceImpl implements ITradeTaskService {
             }
             String response = notificationClient.groupBuyNotify(task);
             if (NotifyResult.SUCCESS.getCode().equals(response)) {
-                success += repository.updateNotifyTaskStatusSuccess(task.getTeamId());
+                success += repository.updateNotifyTaskStatusSuccess(task);
             } else if (NotifyResult.ERROR.getCode().equals(response)) {
                 int currentCount = task.getNotifyCount() == null ? 0 : task.getNotifyCount();
                 // 含本次失败在内累计满 5 次直接转终态 ERROR，避免参考实现 notifyCount > 4 造成的第 6 次才失败偏差
                 if (currentCount + 1 >= MAX_NOTIFY_ATTEMPTS) {
-                    error += repository.updateNotifyTaskStatusError(task.getTeamId());
+                    error += repository.updateNotifyTaskStatusError(task);
                 } else {
-                    retry += repository.updateNotifyTaskStatusRetry(task.getTeamId());
+                    retry += repository.updateNotifyTaskStatusRetry(task);
                 }
             }
         }

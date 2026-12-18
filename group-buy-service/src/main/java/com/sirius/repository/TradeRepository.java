@@ -18,6 +18,7 @@ import com.sirius.model.bo.*;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.enums.NotifyType;
 import com.sirius.model.enums.RefundType;
+import com.sirius.model.enums.TaskNotifyCategory;
 import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.model.po.GroupBuyActivity;
 import com.sirius.model.po.GroupBuyOrder;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -82,28 +84,40 @@ public class TradeRepository {
 
     // 两个查询共用映射，避免同一字段在两处漏传。
     private List<NotifyTaskBO> toNotifyTasks(List<NotifyTask> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return Collections.emptyList();
+        }
         return tasks.stream()
                 .map(task -> NotifyTaskBO.builder()
                         .teamId(task.getTeamId())
+                        .notifyCategory(task.getNotifyCategory())
                         .notifyType(task.getNotifyType())
                         .notifyMQ(task.getNotifyMQ())
                         .notifyUrl(task.getNotifyUrl())
                         .notifyCount(task.getNotifyCount())
                         .parameterJson(task.getParameterJson())
+                        .uuid(task.getUuid())
                         .build())
                 .collect(Collectors.toList());
     }
 
-    public int updateNotifyTaskStatusSuccess(String teamId) {
-        return notifyTaskDao.updateNotifyTaskStatusSuccess(teamId);
+    public int updateNotifyTaskStatusSuccess(NotifyTaskBO notifyTask) {
+        return notifyTaskDao.updateNotifyTaskStatusSuccess(toNotifyTaskKey(notifyTask));
     }
 
-    public int updateNotifyTaskStatusRetry(String teamId) {
-        return notifyTaskDao.updateNotifyTaskStatusRetry(teamId);
+    public int updateNotifyTaskStatusRetry(NotifyTaskBO notifyTask) {
+        return notifyTaskDao.updateNotifyTaskStatusRetry(toNotifyTaskKey(notifyTask));
     }
 
-    public int updateNotifyTaskStatusError(String teamId) {
-        return notifyTaskDao.updateNotifyTaskStatusError(teamId);
+    public int updateNotifyTaskStatusError(NotifyTaskBO notifyTask) {
+        return notifyTaskDao.updateNotifyTaskStatusError(toNotifyTaskKey(notifyTask));
+    }
+
+    private NotifyTask toNotifyTaskKey(NotifyTaskBO notifyTask) {
+        return NotifyTask.builder()
+                .teamId(notifyTask.getTeamId())
+                .uuid(notifyTask.getUuid())
+                .build();
     }
 
     public boolean isSCBlackIntercept(String source, String channel) {
@@ -297,6 +311,7 @@ public class TradeRepository {
             NotifyTask notifyTask = new NotifyTask();
             notifyTask.setActivityId(groupBuyTeam.getActivityId());
             notifyTask.setTeamId(groupBuyTeam.getTeamId());
+            notifyTask.setNotifyCategory(TaskNotifyCategory.TRADE_SETTLEMENT.getCode());
             notifyTask.setNotifyType(notifyConfig.getNotifyType().getCode());
             notifyTask.setNotifyMQ(NotifyType.MQ.equals(notifyConfig.getNotifyType())
                     ? notifyConfig.getNotifyMQ() : null);
@@ -304,6 +319,9 @@ public class TradeRepository {
                     ? notifyConfig.getNotifyUrl() : null);
             notifyTask.setNotifyCount(0);
             notifyTask.setNotifyStatus(0);
+            notifyTask.setUuid(groupBuyTeam.getTeamId() + Constants.UNDERLINE
+                    + TaskNotifyCategory.TRADE_SETTLEMENT.getCode() + Constants.UNDERLINE
+                    + request.getOutTradeNo());
             notifyTask.setParameterJson(JSON.toJSONString(new HashMap<String, Object>() {{
                 put("teamId", groupBuyTeam.getTeamId());
                 put("outTradeNoList", outTradeNoList);
@@ -315,12 +333,12 @@ public class TradeRepository {
     }
 
     /**
-     * 未支付未成团退单：同一本地事务内将订单明细置为已退单（CAS 校验 status=0），并扣减拼团锁单量（校验 status=0 且不减为负）。
+     * 未支付未成团退单：同一本地事务内将订单明细置为已退单（CAS 校验 status=0）、
+     * 扣减拼团锁单量（校验 status=0 且不减为负），并写入退单 MQ 通知任务。
      * 任一更新影响行数不为 1 均抛出 UPDATE_ZERO 触发事务回滚。
-     * 注：Redis _recovery 锁单量恢复将在 43/2-29 通过退单 MQ 异步幂等处理，本节只完成 DB 事务一致性。
      */
     @Transactional(timeout = 500)
-    public void unpaid2Refund(TradeRefundOrderBO refundOrder, int lockCountDelta) {
+    public NotifyTaskBO unpaid2Refund(TradeRefundOrderBO refundOrder, int lockCountDelta) {
         // 保留 userId 作为分库分表路由键，配合 orderId + status=0 做旧状态 CAS
         GroupBuyOrderList orderListReq = new GroupBuyOrderList();
         orderListReq.setUserId(refundOrder.getUserId());
@@ -343,6 +361,8 @@ public class TradeRepository {
                     refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
             throw new AppException(ResponseCode.UPDATE_ZERO);
         }
+
+        return insertRefundNotifyTask(refundOrder, TaskNotifyCategory.TRADE_UNPAID2REFUND, RefundType.UNPAID_UNLOCK);
     }
 
     /**
@@ -376,30 +396,96 @@ public class TradeRepository {
             throw new AppException(ResponseCode.UPDATE_ZERO);
         }
 
+        return insertRefundNotifyTask(refundOrder, TaskNotifyCategory.TRADE_PAID2REFUND, RefundType.PAID_UNFORMED);
+    }
+
+    /**
+     * 已支付已成团退单：同一本地事务内将订单明细置为已退单（CAS 校验 status=1），
+     * 按目标团状态分流更新团表（非末笔置 COMPLETE_FAIL(3)、末笔置 fail(2)，并带状态/计数守卫），
+     * 同事务写入退单 MQ 通知任务。任一更新影响行数不为 1 均抛出 UPDATE_ZERO 触发整事务回滚。
+     */
+    @Transactional(timeout = 500)
+    public NotifyTaskBO paidTeam2Refund(TradeRefundOrderBO refundOrder,
+                                        int lockCountDelta,
+                                        int completeCountDelta,
+                                        GroupBuyOrderStatus targetTeamStatus) {
+        if (!GroupBuyOrderStatus.COMPLETE_FAIL.equals(targetTeamStatus)
+                && !GroupBuyOrderStatus.fail.equals(targetTeamStatus)) {
+            log.error("逆向流程-paidTeam2Refund，非法的目标团状态 userId:{} teamId:{} targetTeamStatus:{}",
+                    refundOrder.getUserId(), refundOrder.getTeamId(), targetTeamStatus);
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER);
+        }
+
+        GroupBuyOrderList orderListReq = new GroupBuyOrderList();
+        orderListReq.setUserId(refundOrder.getUserId());
+        orderListReq.setOrderId(refundOrder.getOrderId());
+
+        int updateOrderListCount = groupBuyOrderListDao.paidTeam2Refund(orderListReq);
+        if (1 != updateOrderListCount) {
+            log.error("逆向流程-paidTeam2Refund，更新订单状态(退单)失败 userId:{} orderId:{}",
+                    refundOrder.getUserId(), refundOrder.getOrderId());
+            throw new AppException(ResponseCode.UPDATE_ZERO);
+        }
+
+        GroupBuyOrder orderReq = new GroupBuyOrder();
+        orderReq.setTeamId(refundOrder.getTeamId());
+        orderReq.setLockCount(lockCountDelta);
+        orderReq.setCompleteCount(completeCountDelta);
+
+        if (GroupBuyOrderStatus.COMPLETE_FAIL.equals(targetTeamStatus)) {
+            int updateTeamCount = groupBuyOrderDao.paidTeam2Refund(orderReq);
+            if (1 != updateTeamCount) {
+                log.error("逆向流程-paidTeam2Refund，更新组队记录(完成-含退单)失败 userId:{} teamId:{} orderId:{}",
+                        refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
+                throw new AppException(ResponseCode.UPDATE_ZERO);
+            }
+        } else {
+            int updateTeamFailCount = groupBuyOrderDao.paidTeam2RefundFail(orderReq);
+            if (1 != updateTeamFailCount) {
+                log.error("逆向流程-paidTeam2RefundFail，更新组队记录(失败)失败 userId:{} teamId:{} orderId:{}",
+                        refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
+                throw new AppException(ResponseCode.UPDATE_ZERO);
+            }
+        }
+
+        return insertRefundNotifyTask(refundOrder, TaskNotifyCategory.TRADE_PAID_TEAM2REFUND, RefundType.PAID_FORMED);
+    }
+
+    private NotifyTaskBO insertRefundNotifyTask(TradeRefundOrderBO refundOrder,
+                                                TaskNotifyCategory category,
+                                                RefundType refundType) {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("type", RefundType.PAID_UNFORMED.getCode());
+        payload.put("type", refundType.getCode());
         payload.put("userId", refundOrder.getUserId());
         payload.put("teamId", refundOrder.getTeamId());
         payload.put("orderId", refundOrder.getOrderId());
         payload.put("activityId", refundOrder.getActivityId());
 
+        String uuid = refundOrder.getTeamId() + Constants.UNDERLINE
+                + category.getCode() + Constants.UNDERLINE
+                + refundOrder.getOrderId();
+
         NotifyTask notifyTask = new NotifyTask();
         notifyTask.setActivityId(refundOrder.getActivityId());
         notifyTask.setTeamId(refundOrder.getTeamId());
+        notifyTask.setNotifyCategory(category.getCode());
         notifyTask.setNotifyType(NotifyType.MQ.getCode());
         notifyTask.setNotifyMQ(topicTeamRefund);
         notifyTask.setNotifyCount(0);
         notifyTask.setNotifyStatus(0);
+        notifyTask.setUuid(uuid);
         notifyTask.setParameterJson(JSON.toJSONString(payload));
 
         notifyTaskDao.insert(notifyTask);
 
         return NotifyTaskBO.builder()
                 .teamId(notifyTask.getTeamId())
+                .notifyCategory(notifyTask.getNotifyCategory())
                 .notifyType(notifyTask.getNotifyType())
                 .notifyMQ(notifyTask.getNotifyMQ())
                 .notifyCount(notifyTask.getNotifyCount())
                 .parameterJson(notifyTask.getParameterJson())
+                .uuid(notifyTask.getUuid())
                 .build();
     }
 

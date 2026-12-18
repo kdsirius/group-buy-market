@@ -34,7 +34,9 @@ public enum RefundType {
     PAID_FORMED("paid_formed", "paidTeam2RefundStrategy", "已支付，已成团") {
         @Override
         public boolean matches(GroupBuyOrderStatus teamStatus, TradeOrderStatus orderStatus) {
-            return GroupBuyOrderStatus.complete.equals(teamStatus)
+            // 完成、完成-含退单两种团状态均支持已支付成员继续退单
+            return (GroupBuyOrderStatus.complete.equals(teamStatus)
+                    || GroupBuyOrderStatus.COMPLETE_FAIL.equals(teamStatus))
                     && TradeOrderStatus.COMPLETE.equals(orderStatus);
         }
     },

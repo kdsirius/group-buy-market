@@ -196,7 +196,7 @@ CREATE TABLE `group_buy_order` (
   `target_count` int NOT NULL COMMENT '目标数量',
   `complete_count` int NOT NULL COMMENT '完成数量',
   `lock_count` int NOT NULL COMMENT '锁单数量',
-  `status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '状态（0-拼单中、1-完成、2-失败）',
+  `status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '状态（0-拼单中、1-完成、2-失败、3-完成-含退单）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `valid_start_time` datetime DEFAULT NULL COMMENT '团有效开始时间',
@@ -270,15 +270,19 @@ CREATE TABLE `notify_task` (
   `id` int unsigned NOT NULL AUTO_INCREMENT COMMENT '自增ID',
   `activity_id` bigint NOT NULL COMMENT '活动ID',
   `team_id` varchar(8) NOT NULL COMMENT '拼单组队ID',
+  `notify_category` varchar(64) DEFAULT NULL COMMENT '回调种类',
   `notify_type` varchar(8) NOT NULL DEFAULT 'HTTP' COMMENT '回调类型（HTTP、MQ）',
   `notify_mq` varchar(128) DEFAULT NULL COMMENT 'MQ 路由键',
   `notify_url` varchar(128) DEFAULT NULL COMMENT 'HTTP 回调地址',
   `notify_count` int NOT NULL COMMENT '回调次数',
   `notify_status` tinyint(1) NOT NULL COMMENT '回调状态【0初始、1完成、2重试、3失败】',
   `parameter_json` varchar(256) NOT NULL COMMENT '参数对象',
+  `uuid` varchar(128) NOT NULL COMMENT '唯一标识',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_uuid` (`uuid`),
+  KEY `idx_team_id` (`team_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

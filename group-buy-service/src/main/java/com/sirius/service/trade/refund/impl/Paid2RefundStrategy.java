@@ -44,9 +44,9 @@ public class Paid2RefundStrategy implements IRefundOrderStrategy {
                 Map<String, Integer> notifyResultMap = null;
                 try {
                     notifyResultMap = tradeTaskService.execNotifyJob(notifyTask);
-                    log.info("回调通知交易退单 result:{}", JSON.toJSONString(notifyResultMap));
+                    log.info("回调通知交易退单(已支付，未成团) result:{}", JSON.toJSONString(notifyResultMap));
                 } catch (Exception e) {
-                    log.error("回调通知交易退单失败 teamId:{} orderId:{} result:{}",
+                    log.error("回调通知交易退单失败(已支付，未成团) teamId:{} orderId:{} result:{}",
                             refundOrder.getTeamId(), refundOrder.getOrderId(),
                             JSON.toJSONString(notifyResultMap), e);
                 }

@@ -29,11 +29,11 @@ public class TradeServiceLockTest {
     public void test_lockMarketPayOrder() throws Exception {
         // 入参信息
         Long activityId = 100123L;
-        String userId = "xfg01";
+        String userId = "xfg03";
         String goodsId = "9890001";
         String source = "s01";
         String channel = "c01";
-        String outTradeNo = "909000098121";
+        String outTradeNo = "909000098123";
 
         // 组装锁单请求
         LockMarketPayOrderRequestDTO request = new LockMarketPayOrderRequestDTO();
@@ -43,6 +43,7 @@ public class TradeServiceLockTest {
         request.setSource(source);
         request.setChannel(channel);
         request.setOutTradeNo(outTradeNo);
+        request.setTeamId("57502383");
 
         LockMarketPayOrderRequestDTO.NotifyConfig notifyConfig =
                 LockMarketPayOrderRequestDTO.NotifyConfig.builder()
