@@ -20,7 +20,11 @@
 
 - **严格只读区**：`reference/`、`docs/orgin-tutorial/`（已 `.gitignore` 本地保留）及原独立商城 `E:\dev\java\group-buy-market\s-pay-mall` 严禁修改；查阅参考分支仅用 `git -C reference/... diff / show`。
 - **MVC 分层边界**：`controller / mq / job` → `service` → `repository / client` → `mapper / model`。禁止入口层绕过 `service` 直接写表，禁止下层反向依赖上层。
-- **命名规范（纯 MVC，不引入 DDD 壳子）**：`PO` 对应表结构、`BO` 用于服务/仓储内部流转、`DTO` 用于 HTTP/MQ 传输（嵌套子类用纯名词，不带 `VO` 后缀）、`VO` 仅用于前端视图对象。原课程只借鉴业务功能与边界，不照搬其 DDD 分层或聚合根壳子。
+- **命名与清晰分层规范（纯 MVC，不引入 DDD 壳子）**：
+  - `PO` 对应表结构；新增 `Service` 入口入参/出参与策略/仓储内部流转统一使用纯 `BO`（如 `TradeRefundBO` / `TradeRefundResultBO`）；`DTO` 仅用于 Controller / MQ / RPC 跨界传输，不向策略与仓储层透传（既有正向 `ITradeService` 保持兼容）；`VO` 仅用于前端视图对象。
+  - 严禁引入原课程 DDD 缝合命名或包装壳（如 `*CommandBO`、`*Entity`、`*Aggregate`、`*EnumVO`）。
+- **核心编码硬规约**：金额统一使用 `BigDecimal`（严禁 `double` / `new BigDecimal(double)`）；线程池统一复用 `ThreadPoolConfig`（禁用 `Executors`）；`equals` 常量放前面防 NPE；关键状态翻转与计数更新必须带旧状态 CAS 与下界守卫。
+- **GitHub Flow 分支工作流**：`main` 永远保持最新、可构建且 CI 全绿；每次新功能、修复或工程改造均从最新 `main` 切短生命周期分支（`feat/<章节或主题>`、`fix/<主题>`、`chore/<主题>`），完成后推送并提 PR，待 GitHub Actions CI 通过后合并回 `main` 并删除远程及本地已合并分支。
 - **安全边界**：真实 `application-local.yml`、`application-prod.yml`、`docs/natapp/config.ini` 与二进制均已 `.gitignore`，严禁入库或将密钥/密码写入文档。
 
 ## 2. 迭代工作流（小步增量，一节一步）
