@@ -14,6 +14,7 @@ import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
 import com.sirius.model.dto.response.SettlementMarketPayOrderResponseDTO;
 import com.sirius.model.enums.NotifyType;
+import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.repository.TradeRepository;
 import com.sirius.service.market.IMarketService;
 import lombok.extern.slf4j.Slf4j;
@@ -39,8 +40,8 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
     @Resource
     private IMarketService marketService;
 
-    private MarketPayOrderBO queryNoPayMarketPayOrderByOutTradeNo(String userId, String outTradeNo) {
-        log.info("拼团交易-查询未支付营销订单:{} outTradeNo:{}", userId, outTradeNo);
+    private MarketPayOrderBO queryMarketPayOrderByOutTradeNo(String userId, String outTradeNo) {
+        log.info("拼团交易-查询营销订单 userId:{} outTradeNo:{}", userId, outTradeNo);
         return repository.queryMarketPayOrderByOutTradeNo(userId, outTradeNo);
     }
 
@@ -49,10 +50,16 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
             throws Exception {
         validateLockRequest(request);
 
-        MarketPayOrderBO existing = queryNoPayMarketPayOrderByOutTradeNo(
+        MarketPayOrderBO existing = queryMarketPayOrderByOutTradeNo(
                 request.getUserId(), request.getOutTradeNo());
         if (existing != null) {
-            return toLockResponse(existing);
+            if (TradeOrderStatus.CREATE.equals(existing.getTradeOrderStatus())) {
+                return toLockResponse(existing);
+            }
+            // SQL 去掉 status=0 后，若同 outTradeNo 已是 COMPLETE/CLOSE，禁止穿透新建第二行记录导致后续查询多行异常
+            log.warn("拼团交易-外部交易单号已处于终态，拒绝重复锁单 userId:{} outTradeNo:{} status:{}",
+                    request.getUserId(), request.getOutTradeNo(), existing.getTradeOrderStatus());
+            throw new AppException(ResponseCode.E0104);
         }
         TrialBalanceBO trial = marketService.indexMarketTrial(MarketProductRequest.builder()
                 .activityId(request.getActivityId())
@@ -160,11 +167,18 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
 
         MarketPayOrderBO order = repository.queryMarketPayOrderByOutTradeNo(
                 request.getUserId(), request.getOutTradeNo());
-        if (order == null) {
+        // 白名单守卫：仅允许 CREATE(0) 状态订单进入结算，同时拦截查无此单、已退单(CLOSE)与重复结算(COMPLETE)
+        if (order == null || !TradeOrderStatus.CREATE.equals(order.getTradeOrderStatus())) {
+            log.warn("拼团交易-不存在待结算营销订单 userId:{} outTradeNo:{} status:{}",
+                    request.getUserId(), request.getOutTradeNo(),
+                    order == null ? null : order.getTradeOrderStatus());
             throw new AppException(ResponseCode.E0104);
         }
 
         GroupBuyTeamBO team = repository.queryGroupBuyTeamByTeamId(order.getTeamId());
+        if (team == null) {
+            throw new AppException(ResponseCode.E0104);
+        }
         if (!request.getOutTradeTime().before(team.getValidEndTime())) {
             throw new AppException(ResponseCode.E0106);
         }

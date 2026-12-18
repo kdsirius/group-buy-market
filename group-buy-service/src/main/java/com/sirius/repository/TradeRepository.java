@@ -239,6 +239,9 @@ public class TradeRepository {
 
     public GroupBuyTeamBO queryGroupBuyTeamByTeamId(String teamId) {
         GroupBuyOrder groupBuyOrder = groupBuyOrderDao.queryGroupBuyTeamByTeamId(teamId);
+        if (null == groupBuyOrder) {
+            return null;
+        }
         return GroupBuyTeamBO.builder()
                 .teamId(groupBuyOrder.getTeamId())
                 .activityId(groupBuyOrder.getActivityId())
@@ -303,6 +306,37 @@ public class TradeRepository {
             return true;
         }
         return false;
+    }
+
+    /**
+     * 未支付未成团退单：同一本地事务内将订单明细置为已退单（CAS 校验 status=0），并扣减拼团锁单量（校验 status=0 且不减为负）。
+     * 任一更新影响行数不为 1 均抛出 UPDATE_ZERO 触发事务回滚。
+     * 注：Redis _recovery 锁单量恢复将在 43/2-29 通过退单 MQ 异步幂等处理，本节只完成 DB 事务一致性。
+     */
+    @Transactional(timeout = 500)
+    public void unpaid2Refund(TradeRefundOrderBO refundOrder, int lockCountDelta) {
+        // 保留 userId 作为分库分表路由键，配合 orderId + status=0 做旧状态 CAS
+        GroupBuyOrderList orderListReq = new GroupBuyOrderList();
+        orderListReq.setUserId(refundOrder.getUserId());
+        orderListReq.setOrderId(refundOrder.getOrderId());
+
+        int updateOrderListCount = groupBuyOrderListDao.unpaid2Refund(orderListReq);
+        if (1 != updateOrderListCount) {
+            log.error("逆向流程，更新订单状态(退单)失败 userId:{} orderId:{}",
+                    refundOrder.getUserId(), refundOrder.getOrderId());
+            throw new AppException(ResponseCode.UPDATE_ZERO);
+        }
+
+        GroupBuyOrder orderReq = new GroupBuyOrder();
+        orderReq.setTeamId(refundOrder.getTeamId());
+        orderReq.setLockCount(lockCountDelta);
+
+        int updateTeamCount = groupBuyOrderDao.unpaid2Refund(orderReq);
+        if (1 != updateTeamCount) {
+            log.error("逆向流程，更新组队锁单量(退单)失败 userId:{} teamId:{} orderId:{}",
+                    refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
+            throw new AppException(ResponseCode.UPDATE_ZERO);
+        }
     }
 
     /**

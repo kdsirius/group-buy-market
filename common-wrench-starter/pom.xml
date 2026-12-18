@@ -16,7 +16,7 @@
         <repository>
             <id>nexus-aliyun</id>
             <name>nexus-aliyun</name>
-            <url>http://maven.aliyun.com/nexus/content/groups/public/</url>
+            <url>https://maven.aliyun.com/repository/public</url>
             <releases>
                 <enabled>true</enabled>
             </releases>
@@ -86,4 +86,19 @@
     </dependencies>
 
     <!-- 注意：Starter 必须打成普通薄 JAR，不能配置 spring-boot-maven-plugin repackage 或 shade 胖包 -->
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- 默认仅执行零外部依赖的纯内存单元测试（*UnitTest） -->
+                    <includes>
+                        <include>**/*UnitTest.java</include>
+                    </includes>
+                    <failIfNoTests>false</failIfNoTests>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

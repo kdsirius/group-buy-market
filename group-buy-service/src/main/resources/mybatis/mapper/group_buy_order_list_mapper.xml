@@ -43,7 +43,7 @@
             end_time, goods_id, source, channel, original_price, deduction_price, pay_price, status,
             out_trade_no
         from group_buy_order_list
-        where out_trade_no = #{outTradeNo} and user_id = #{userId} and status = 0
+        where out_trade_no = #{outTradeNo} and user_id = #{userId}
     </select>
 
     <select id="queryOrderCountByActivityId"  parameterType="com.sirius.model.po.GroupBuyOrderList" resultType="java.lang.Integer">
@@ -55,7 +55,7 @@
     <update id="updateOrderListStatus2COMPLETE" parameterType="com.sirius.model.po.GroupBuyOrderList">
         update group_buy_order_list
         set status = 1,out_trade_time = #{outTradeTime}, update_time = now()
-        where out_trade_no = #{outTradeNo} and user_id = #{userId}
+        where out_trade_no = #{outTradeNo} and user_id = #{userId} and status = 0
     </update>
 
     <select id="queryGroupBuyCompleteOrderOutTradeNoListByTeamId" parameterType="java.lang.String" resultType="java.lang.String">
@@ -87,5 +87,11 @@
         order by l.id desc
             limit #{count}
     </select>
+
+    <update id="unpaid2Refund" parameterType="com.sirius.model.po.GroupBuyOrderList">
+        update group_buy_order_list
+        set status = 2, update_time = now()
+        where user_id = #{userId} and order_id = #{orderId} and status = 0
+    </update>
 
 </mapper>

@@ -26,4 +26,6 @@ public interface IGroupBuyOrderListDao {
     List<GroupBuyOrderList> queryInProgressUserGroupBuyOrderDetailListByUserId(GroupBuyOrderList request);
 
     List<GroupBuyOrderList> queryInProgressUserGroupBuyOrderDetailListByRandom(GroupBuyOrderList request);
+
+    int unpaid2Refund(GroupBuyOrderList groupBuyOrderListReq);
 }

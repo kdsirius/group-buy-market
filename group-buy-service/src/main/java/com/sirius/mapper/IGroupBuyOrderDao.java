@@ -36,4 +36,6 @@ public interface IGroupBuyOrderDao {
     Integer queryAllTeamCompleteCount(@Param("activityId") Long activityId);
 
     Integer queryAllUserCount(@Param("activityId") Long activityId);
+
+    int unpaid2Refund(GroupBuyOrder groupBuyOrderReq);
 }
