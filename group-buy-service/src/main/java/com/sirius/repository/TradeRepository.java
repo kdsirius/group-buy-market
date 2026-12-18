@@ -17,6 +17,7 @@ import com.sirius.model.PayDiscount;
 import com.sirius.model.bo.*;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.enums.NotifyType;
+import com.sirius.model.enums.RefundType;
 import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.model.po.GroupBuyActivity;
 import com.sirius.model.po.GroupBuyOrder;
@@ -34,7 +35,9 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -65,6 +68,9 @@ public class TradeRepository {
 
     @Value("${spring.rabbitmq.config.producer.topic_team_success.routing_key}")
     private String topicTeamSuccess;
+
+    @Value("${spring.rabbitmq.config.producer.topic_team_refund.routing_key}")
+    private String topicTeamRefund;
 
     public List<NotifyTaskBO> queryUnExecutedNotifyTaskList() {
         return toNotifyTasks(notifyTaskDao.queryUnExecutedNotifyTaskList());
@@ -333,10 +339,68 @@ public class TradeRepository {
 
         int updateTeamCount = groupBuyOrderDao.unpaid2Refund(orderReq);
         if (1 != updateTeamCount) {
-            log.error("逆向流程，更新组队锁单量(退单)失败 userId:{} teamId:{} orderId:{}",
+            log.error("逆向流程-unpaid2Refund，更新组队锁单量(退单)失败 userId:{} teamId:{} orderId:{}",
                     refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
             throw new AppException(ResponseCode.UPDATE_ZERO);
         }
+    }
+
+    /**
+     * 已支付未成团退单：同一本地事务内将订单明细置为已退单（CAS 校验 status=1），
+     * 扣减拼团锁单量与完成量（校验 status=0 且两计数均不减为负），并写入退单 MQ 通知任务。
+     * 任一更新影响行数不为 1 均抛出 UPDATE_ZERO 触发整事务回滚。
+     */
+    @Transactional(timeout = 500)
+    public NotifyTaskBO paid2Refund(TradeRefundOrderBO refundOrder, int lockCountDelta, int completeCountDelta) {
+        // 保留 userId 作为分库分表路由键，配合 orderId + status=1 做旧状态 CAS
+        GroupBuyOrderList orderListReq = new GroupBuyOrderList();
+        orderListReq.setUserId(refundOrder.getUserId());
+        orderListReq.setOrderId(refundOrder.getOrderId());
+
+        int updateOrderListCount = groupBuyOrderListDao.paid2Refund(orderListReq);
+        if (1 != updateOrderListCount) {
+            log.error("逆向流程-paid2Refund，更新订单状态(退单)失败 userId:{} orderId:{}",
+                    refundOrder.getUserId(), refundOrder.getOrderId());
+            throw new AppException(ResponseCode.UPDATE_ZERO);
+        }
+
+        GroupBuyOrder orderReq = new GroupBuyOrder();
+        orderReq.setTeamId(refundOrder.getTeamId());
+        orderReq.setLockCount(lockCountDelta);
+        orderReq.setCompleteCount(completeCountDelta);
+
+        int updateTeamCount = groupBuyOrderDao.paid2Refund(orderReq);
+        if (1 != updateTeamCount) {
+            log.error("逆向流程-paid2Refund，更新组队记录(退单)失败 userId:{} teamId:{} orderId:{}",
+                    refundOrder.getUserId(), refundOrder.getTeamId(), refundOrder.getOrderId());
+            throw new AppException(ResponseCode.UPDATE_ZERO);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", RefundType.PAID_UNFORMED.getCode());
+        payload.put("userId", refundOrder.getUserId());
+        payload.put("teamId", refundOrder.getTeamId());
+        payload.put("orderId", refundOrder.getOrderId());
+        payload.put("activityId", refundOrder.getActivityId());
+
+        NotifyTask notifyTask = new NotifyTask();
+        notifyTask.setActivityId(refundOrder.getActivityId());
+        notifyTask.setTeamId(refundOrder.getTeamId());
+        notifyTask.setNotifyType(NotifyType.MQ.getCode());
+        notifyTask.setNotifyMQ(topicTeamRefund);
+        notifyTask.setNotifyCount(0);
+        notifyTask.setNotifyStatus(0);
+        notifyTask.setParameterJson(JSON.toJSONString(payload));
+
+        notifyTaskDao.insert(notifyTask);
+
+        return NotifyTaskBO.builder()
+                .teamId(notifyTask.getTeamId())
+                .notifyType(notifyTask.getNotifyType())
+                .notifyMQ(notifyTask.getNotifyMQ())
+                .notifyCount(notifyTask.getNotifyCount())
+                .parameterJson(notifyTask.getParameterJson())
+                .build();
     }
 
     /**

@@ -1,13 +1,13 @@
 # 系统现态架构总览（Living Spec）
 
-> 本文件只描述**仓库当前最新真实状态**（截至 `40 / 2-26`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
+> 本文件只描述**仓库当前最新真实状态**（截至 `41 / 2-27`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
 
 ## 1. 模块结构（单仓库三模块 MVC Monorepo）
 
 | 模块 | 端口 / 产物 | 包根与核心职责 |
 | --- | --- | --- |
 | `common-wrench-starter` | 薄 JAR（无 repackage） | `com.sirius.wrench.dcc`（Redis Pub/Sub 动态配置中心，支持结构化消息与含冒号默认值）、`com.sirius.wrench.ratelimiter`（基于 Spring 原生 `Advisor` 的零 AspectJ 令牌桶限流 + 黑名单 + DCC 动态开关） |
-| `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、成团通知任务与 MQ 发布、逆向未支付退单策略 |
+| `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、公共通知任务服务与 MQ 发布、逆向未支付/已支付未成团退单策略 |
 | `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 支付、消费成团 MQ 推进履约发货 |
 
 两个业务服务内部包对称：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model`（`bo`/`dto`/`po`/`enums`）/ `config` / `common`。
@@ -30,6 +30,7 @@
 | 交换机 | Routing Key | 队列 | 生产者 → 消费者 |
 | --- | --- | --- | --- |
 | `group_buy_market_exchange` | `topic.team_success` | `group_buy_market_queue_2_topic_team_success` / `s_pay_mall_queue_2_topic_team_success` | `group-buy-service`（成团通知）→ 拼团侧日志监听 & `s-pay-mall-service`（`TeamSuccessMessageListener` 推进 `MARKET` 并发内部发货 MQ） |
+| `group_buy_market_exchange` | `topic.team_refund` | `group_buy_market_queue_2_topic_team_refund` | `group-buy-service`（退单通知）→ `group-buy-service`（`RefundSuccessMessageListener` 探针监听，43/2-29 接入锁单量恢复） |
 | `s_pay_mall_exchange` | `topic.order_pay_success` | `s_pay_mall_queue_2_topic_order_pay_success` | `s-pay-mall-service`（`OrderServiceImpl`）→ `s-pay-mall-service`（`OrderPaySuccessMessageListener` 推进 `DEAL_DONE`） |
 
 ### Redis Key 规范（`group-buy-service`）
@@ -45,5 +46,8 @@
 
 1. **首页试算**：`MarketIndexController.queryGroupBuyMarketConfig`（挂载 `@RateLimiterAccessInterceptor`）→ `MarketServiceImpl`（异步 5000ms 加载 + `ActivityRepository` 30 分钟旁路缓存 + 折扣策略计算）
 2. **正向锁单**：`TradeServiceImpl.lockMarketPayOrder` → 查全状态明细（`CREATE` 复用、`COMPLETE`/`CLOSE` 拒绝）→ 试算人群校验 → 参团走 `TradeRepository.occupyTeamStock` Lua 预占 → DB 事务落库（失败调 `recoveryTeamStock`）
-3. **正向结算**：`TradeServiceImpl.settlementMarketPayOrder` → 黑名单校验 → 查单白名单 `!CREATE` 拦截 → 团有效期校验 → DB 事务更新明细（带 `status=0` CAS）、累加成团数、末笔写 `notify_task` → 即时触发通知（失败由 `GroupBuyNotifyJob` 定时补偿，最多 5 次）
-4. **逆向退单（当前仅落地场景 1）**：`TradeRefundServiceImpl.refundOrder` → 参数/存在性校验 → `CLOSE` 幂等返回 `REPEAT` → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由 → `Unpaid2RefundStrategy` → `TradeRepository.unpaid2Refund` 单事务更新明细 `0→2` 与团 `lock_count-1`（已支付两策略暂抛 `UnsupportedOperationException`）
+3. **正向结算**：`TradeServiceImpl.settlementMarketPayOrder` → 黑名单校验 → 查单白名单 `!CREATE` 拦截 → 团有效期校验 → DB 事务更新明细（带 `status=0` CAS）、累加成团数、末笔写 `notify_task` → 委托 `ITradeTaskService.execNotifyJob(teamId)` 即时触发通知（失败由 `GroupBuyNotifyJob` → `ITradeTaskService.execNotifyJob()` 每 15 秒补偿，满 5 次置 `ERROR`）
+4. **逆向退单（已落地场景 1 & 2）**：`TradeRefundServiceImpl.refundOrder` → 参数/存在性校验 → `CLOSE` 幂等返回 `REPEAT` → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由：
+   - 未支付未成团：`Unpaid2RefundStrategy` → `TradeRepository.unpaid2Refund` 单事务更新明细 `0→2` 与团 `lock_count-1`；
+   - 已支付未成团：`Paid2RefundStrategy` → `TradeRepository.paid2Refund` 单事务更新明细 `1→2`、扣团 `lock_count-1` 与 `complete_count-1` 并写入退单 MQ `notify_task` → 事务提交后经 `ThreadPoolExecutor` 异步调用 `ITradeTaskService.execNotifyJob(notifyTask)` 即时推送 `topic.team_refund`；
+   - 已支付已成团：`PaidTeam2RefundStrategy` 暂抛 `UnsupportedOperationException`（留待 `42 / 2-28`）。

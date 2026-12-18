@@ -2,7 +2,7 @@ package com.sirius.job;
 
 import com.sirius.client.redis.IRedisService;
 import com.sirius.common.Constants;
-import com.sirius.service.trade.ITradeService;
+import com.sirius.service.trade.ITradeTaskService;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 public class GroupBuyNotifyJob {
 
     @Resource
-    private ITradeService tradeService;
+    private ITradeTaskService tradeTaskService;
 
     @Resource
     private IRedisService redisService;
@@ -36,7 +36,7 @@ public class GroupBuyNotifyJob {
                 return;
             }
 
-            Map<String, Integer> map = tradeService.execSettlementNotifyJob();
+            Map<String, Integer> map = tradeTaskService.execNotifyJob();
 
             // 日志优化，避免每15秒都发一条没用的日志
             for (Map.Entry<String, Integer> entry : map.entrySet()) {

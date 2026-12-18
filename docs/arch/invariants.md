@@ -22,15 +22,18 @@
   - `RateLimiterAutoConfiguration` 注册的原生 `Advisor` 必须标注 `@Role(BeanDefinition.ROLE_INFRASTRUCTURE)`，否则会被 Spring 代理创建器过滤或引发告警；
   - 限流缓存 Key 必须包含**方法签名隔离前缀**（`compositeKey`），禁止仅用业务参数值导致跨接口串台。
 
-## 4. 正逆向状态机、CAS 互斥与限购边界（40 / 2-26）
+## 4. 正逆向状态机、CAS 互斥、通知任务与限购边界（40 / 2-26 & 41 / 2-27）
 
 - **全状态查询的调用方守卫**：`group_buy_order_list_mapper.xml#queryGroupBuyOrderRecordByOutTradeNo` 已移除 `status = 0`，因此：
   - 正向锁单（`TradeServiceImpl.lockMarketPayOrder`）：仅 `CREATE(0)` 幂等复用；`COMPLETE(1)` / `CLOSE(2)` 必须显式抛 `E0104` 拒绝重锁，防止无唯一索引的 `out_trade_no` 插入多行引发 `TooManyResultsException`。
   - 正向结算（`TradeServiceImpl.settlementMarketPayOrder`）：必须用白名单 `!TradeOrderStatus.CREATE.equals(status)` 同时拦截查无此单、`CLOSE` 与重复结算 `COMPLETE`。
 - **行级 CAS 互斥与防负值**：
-  - 结算明细 `updateOrderListStatus2COMPLETE` 与未支付退单明细 `unpaid2Refund` 均须带 **`and status = 0`**，构成 InnoDB 行锁 CAS 互斥；
-  - 团表 `unpaid2Refund` 须带 **`status = 0 and lock_count + #{lockCount} >= 0`**，防已成团被扣及 `lock_count` 变负；
-  - `TradeRepository.unpaid2Refund` 在单一 `@Transactional` 内先后改明细与团表，任一影响行数 `!= 1` 抛 `UPDATE_ZERO` 回滚。
-- **占位策略 Fail-Fast**：未实现的退单策略（`Paid2RefundStrategy`、`PaidTeam2RefundStrategy`）必须抛 `UnsupportedOperationException`，严禁空方法体返回假 `SUCCESS`。
+  - 结算明细 `updateOrderListStatus2COMPLETE` 与未支付退单明细 `unpaid2Refund` 均须带 **`and status = 0`**，已支付退单明细 `paid2Refund` 须带 **`and status = 1`**，构成 InnoDB 行锁 CAS 互斥；
+  - 团表 `unpaid2Refund` 须带 **`status = 0 and lock_count + #{lockCount} >= 0`**，`paid2Refund` 须带 **`status = 0 and lock_count + #{lockCount} >= 0 and complete_count + #{completeCount} >= 0`**，防已成团被扣及任一计数变负；
+  - `TradeRepository.unpaid2Refund` 与 `paid2Refund` 均在单一 `@Transactional` 内完成全部写库（含 `paid2Refund` 写入 `notify_task`），任一更新影响行数 `!= 1` 抛 `UPDATE_ZERO` 回滚。
+- **公共通知任务与异步派发边界**：
+  - `ITradeTaskService` / `TradeTaskServiceImpl` 统一承接成团与退单通知；失败阈值固定为 `notifyCount + 1 >= 5`（第 5 次失败即置终态 `ERROR`），禁止退化为 `notifyCount > 4`。
+  - `Paid2RefundStrategy` 须在 `TradeRepository.paid2Refund` 事务提交后再经 `ThreadPoolConfig` 线程池异步调用 `execNotifyJob(notifyTask)`；异步异常只记日志不回抛，由 `GroupBuyNotifyJob` 兜底补偿。
+- **占位策略 Fail-Fast**：尚未实现的退单策略（`PaidTeam2RefundStrategy`）必须抛 `UnsupportedOperationException`，严禁空方法体返回假 `SUCCESS`。
 - **限购计次与 `biz_id` 解耦边界**：`queryOrderCountByActivityId` 当前统计全状态并直接用于拼接 `biz_id = activityId_userId_(count+1)`；**严禁直接给该 SQL 加 `and status != 2`**（退单重锁会撞重复 `biz_id`）。若未来支持“未支付退单返还限购次数”，必须将有效限购统计与 `biz_id` 唯一序号彻底解耦。
-- **回归单测保护**：以上退单与守卫红线已由 `TradeRefundFlowUnitTest`（10 项纯内存用例）锁定，严禁擅自删除或放宽断言。
+- **回归单测保护**：以上正逆向与通知任务红线已由 `TradeRefundFlowUnitTest`（10 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）共 21 项纯内存用例锁定，严禁擅自删除或放宽断言。

@@ -11,6 +11,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
 import javax.annotation.Resource;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 拼团交易逆向退单服务测试（IDEA 真实环境单方法 Debug 验证用）。
@@ -37,6 +39,27 @@ public class TradeRefundServiceTest {
 
         log.info("请求参数:{}", JSON.toJSONString(refund));
         log.info("测试结果:{}", JSON.toJSONString(result));
+    }
+
+    /**
+     * 41 / 2-27 已支付未成团退单验证：执行前将 userId / outTradeNo 替换为已支付(status=1)且所在团未成团(status=0)的测试单。
+     * 等待最多 5 秒观察异步 MQ 推送与 RefundSuccessMessageListener 消费日志。
+     */
+    @Test
+    public void test_paidUnformedRefundOrder() throws Exception {
+        TradeRefundBO refund = TradeRefundBO.builder()
+                .userId("xfg01")
+                .outTradeNo("909000098121")
+                .source("s01")
+                .channel("c01")
+                .build();
+
+        TradeRefundResultBO result = tradeRefundService.refundOrder(refund);
+
+        log.info("请求参数:{}", JSON.toJSONString(refund));
+        log.info("测试结果:{}", JSON.toJSONString(result));
+
+        new CountDownLatch(1).await(5, TimeUnit.SECONDS);
     }
 
 }

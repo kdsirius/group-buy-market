@@ -29,6 +29,6 @@ public class TeamSuccessMessageListener {
             )
     )
     public void listener(String message) {
-        log.info("拼团侧收到 RabbitMQ 消息:{}", message);
+        log.info("接收消息（组队成功）:{}", message);
     }
 }

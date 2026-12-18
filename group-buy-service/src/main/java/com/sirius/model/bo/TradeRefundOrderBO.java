@@ -20,6 +20,9 @@ public class TradeRefundOrderBO {
     /** 拼单组队ID */
     private String teamId;
 
+    /** 拼团活动ID */
+    private Long activityId;
+
     /** 预购订单ID */
     private String orderId;
 

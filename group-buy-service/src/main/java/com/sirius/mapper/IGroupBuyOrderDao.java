@@ -38,4 +38,6 @@ public interface IGroupBuyOrderDao {
     Integer queryAllUserCount(@Param("activityId") Long activityId);
 
     int unpaid2Refund(GroupBuyOrder groupBuyOrderReq);
+
+    int paid2Refund(GroupBuyOrder groupBuyOrderReq);
 }
