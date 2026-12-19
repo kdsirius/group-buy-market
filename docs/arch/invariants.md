@@ -22,7 +22,7 @@
   - `RateLimiterAutoConfiguration` 注册的原生 `Advisor` 必须标注 `@Role(BeanDefinition.ROLE_INFRASTRUCTURE)`，否则会被 Spring 代理创建器过滤或引发告警；
   - 限流缓存 Key 必须包含**方法签名隔离前缀**（`compositeKey`），禁止仅用业务参数值导致跨接口串台。
 
-## 4. 正逆向状态机、CAS 互斥、通知任务、限购与锁单量恢复边界（40 / 2-26 ~ 44 / 2-30）
+## 4. 正逆向状态机、CAS 互斥、通知任务、限购、锁单量恢复与定时扫描边界（40 / 2-26 ~ 45 / 2-31）
 
 - **全状态查询的调用方守卫**：`group_buy_order_list_mapper.xml#queryGroupBuyOrderRecordByOutTradeNo` 已移除 `status = 0`，因此：
   - 正向锁单（`TradeServiceImpl.lockMarketPayOrder`）：仅 `CREATE(0)` 幂等复用；`COMPLETE(1)` / `CLOSE(2)` 必须显式抛 `E0104` 拒绝重锁，防止无唯一索引的 `out_trade_no` 插入多行引发 `TooManyResultsException`。
@@ -42,4 +42,9 @@
   - **已成团禁恢复**：`PaidTeam2RefundStrategy.reverseStock` 严禁触碰 Redis 递增 `_recovery`，仅 `Unpaid2RefundStrategy` 与 `Paid2RefundStrategy` 释放名额；
   - **防重锁 TTL 单位与拆箱守卫**：`TradeRepository.refund2AddRecovery` 订单防重锁 `group_buy_market_refund_lock_{orderId}` 须显式使用 `30L, TimeUnit.DAYS`（严禁将毫秒数误传 `TimeUnit.MINUTES`），判锁使用 `Boolean.TRUE.equals(lockAcquired)`，`_recovery` 使用带 `1L, TimeUnit.DAYS` 的原子自增防孤儿 Key；递增失败时释放锁（解锁异常不掩盖主异常）并重抛触发 MQ 重试；
   - **毒消息隔离**：`RefundSuccessMessageListener` 对空消息、畸形 JSON、非法/缺失 `type`（`ILLEGAL_PARAMETER` / `E0107`）打 error 告警确认跳过，防无死信队列无限重投；对可恢复基础设施异常必须重抛触发 MQ 重试。
-- **回归单测保护**：以上正逆向、通知任务、锁单量恢复与模板基类红线已由 `TradeRefundFlowUnitTest`（9 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）、`PaidTeamRefundAndNotifyUuidUnitTest`（8 项）、`RefundReverseStockUnitTest`（8 项）、`RefundStrategyTemplateUnitTest`（6 项）共 42 项纯内存用例锁定，严禁擅自删除或放宽断言。
+- **退单 HTTP 接口、MQ 载荷与超时扫描 Job 红线（45 / 2-31）**：
+  - **DTO 跨界不透传与不误挂限流**：`MarketTradeController.refundMarketPayOrder` 严格在入口将 `RefundMarketPayOrderRequestDTO` 转为 `TradeRefundBO` 并将 `TradeRefundResultBO` 映射回 `RefundMarketPayOrderResponseDTO`（空请求体/缺参拦 `ILLEGAL_PARAMETER`、`SUCCESS`/`REPEAT` 外层均返回 `0000`），不挂 `@RateLimiterAccessInterceptor`；
+  - **退单 MQ 载荷必须携带 `outTradeNo`**：`TradeRefundServiceImpl.refundOrder` 须向 `TradeRefundOrderBO` 透传 `outTradeNo`，`TradeRepository.insertRefundNotifyTask` 统一写入 `parameter_json`，`TeamRefundSuccessBO` 同步兼容解析；
+  - **超时扫描按团有效期 `t.valid_end_time` 判定**：`group_buy_order_list_mapper.xml#queryTimeoutUnpaidOrderList` 必须 `inner join group_buy_order t` 并带 `l.status = 0`、`l.out_trade_time is null`、`t.status = 0`、`now() > t.valid_end_time`、`limit 10`（严禁退化为单表按活动 `end_time` 判定）；`group_buy_order_mapper.xml#queryGroupBuyTeamByTeamIds` 严禁混入 `valid_end_time > now()`；
+  - **Job 看门狗锁与单笔异常隔离**：`TimeoutRefundJob` 复用 `IRedisService.getLock(Constants.TIMEOUT_REFUND_JOB_LOCK_KEY)` + `tryLock(3, 0, TimeUnit.SECONDS)`，循环内单笔 `try-catch` 隔离失败绝不中断剩余批次，支持 `group-buy.job.timeout-refund.enabled/cron` 配置。
+- **回归单测保护**：以上正逆向、通知任务、锁单量恢复、模板基类、退单 HTTP 接口与超时扫描 Job 红线已由 `TradeRefundFlowUnitTest`（9 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）、`PaidTeamRefundAndNotifyUuidUnitTest`（8 项）、`RefundReverseStockUnitTest`（8 项）、`RefundStrategyTemplateUnitTest`（6 项）、`RefundApiAndTimeoutJobUnitTest`（7 项）共 49 项纯内存用例锁定，严禁擅自删除或放宽断言。

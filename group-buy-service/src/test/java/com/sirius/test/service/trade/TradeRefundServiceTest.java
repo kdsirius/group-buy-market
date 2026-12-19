@@ -3,6 +3,7 @@ package com.sirius.test.service.trade;
 import com.alibaba.fastjson.JSON;
 import com.sirius.model.bo.TradeRefundBO;
 import com.sirius.model.bo.TradeRefundResultBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
 import com.sirius.model.dto.request.LockMarketPayOrderRequestDTO;
 import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
 import com.sirius.service.trade.ITradeRefundService;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
 import javax.annotation.Resource;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -155,6 +157,32 @@ public class TradeRefundServiceTest {
 
         LockMarketPayOrderResponseDTO resp = tradeService.lockMarketPayOrder(req);
         log.info("补位锁单 req:{} res:{}", JSON.toJSONString(req), JSON.toJSONString(resp));
+    }
+
+    /**
+     * 45 / 2-31 超时未支付扫描联调：将测试团 group_buy_order.valid_end_time 调至当前时间之前，
+     * 运行本方法验证自动扫出该未支付锁单、完成退单并写入含 outTradeNo 的退单 MQ 任务。
+     */
+    @Test
+    public void test_queryTimeoutUnpaidOrderList2Refund() throws Exception {
+        List<UserGroupBuyOrderDetailBO> timeoutOrderList = tradeRefundService.queryTimeoutUnpaidOrderList();
+        log.info("扫描超时未支付订单数量:{}", timeoutOrderList == null ? 0 : timeoutOrderList.size());
+        if (timeoutOrderList != null) {
+            for (UserGroupBuyOrderDetailBO detail : timeoutOrderList) {
+                log.info("命中超时订单 userId:{} teamId:{} activityId:{} outTradeNo:{} validEndTime:{}",
+                        detail.getUserId(), detail.getTeamId(), detail.getActivityId(),
+                        detail.getOutTradeNo(), detail.getValidEndTime());
+                TradeRefundBO refund = TradeRefundBO.builder()
+                        .userId(detail.getUserId())
+                        .outTradeNo(detail.getOutTradeNo())
+                        .source(detail.getSource())
+                        .channel(detail.getChannel())
+                        .build();
+                TradeRefundResultBO result = tradeRefundService.refundOrder(refund);
+                log.info("超时自动退单结果:{}", JSON.toJSONString(result));
+            }
+        }
+        new CountDownLatch(1).await(5, TimeUnit.SECONDS);
     }
 
 }

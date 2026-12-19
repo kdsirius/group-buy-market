@@ -32,4 +32,9 @@ public interface IGroupBuyOrderListDao {
     int paid2Refund(GroupBuyOrderList groupBuyOrderListReq);
 
     int paidTeam2Refund(GroupBuyOrderList groupBuyOrderListReq);
+
+    /**
+     * 查询团有效时间已过期的未支付锁单记录（单批次上限 10 条）。
+     */
+    List<GroupBuyOrderList> queryTimeoutUnpaidOrderList();
 }

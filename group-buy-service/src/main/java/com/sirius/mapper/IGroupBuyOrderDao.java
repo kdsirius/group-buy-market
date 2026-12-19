@@ -25,6 +25,11 @@ public interface IGroupBuyOrderDao {
 
     GroupBuyOrder queryGroupBuyTeamByTeamId(String teamId);
 
+    /**
+     * 按组队 ID 集合批量查询拼团主表（不过滤团有效期，供逆向超时扫描组装使用）。
+     */
+    List<GroupBuyOrder> queryGroupBuyTeamByTeamIds(@Param("teamIds") Set<String> teamIds);
+
     int updateAddCompleteCount(String teamId);
 
     int updateOrderStatus2COMPLETE(String teamId);

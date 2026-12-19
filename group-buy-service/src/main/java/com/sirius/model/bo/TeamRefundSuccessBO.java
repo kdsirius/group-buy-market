@@ -29,4 +29,7 @@ public class TeamRefundSuccessBO {
     /** 预购订单ID */
     private String orderId;
 
+    /** 外部交易单号（供商城侧消费退单 MQ 按单号触发退款） */
+    private String outTradeNo;
+
 }

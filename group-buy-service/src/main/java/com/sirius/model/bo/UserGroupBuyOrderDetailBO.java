@@ -25,4 +25,8 @@ public class UserGroupBuyOrderDetailBO {
     private Date validEndTime;
     // 仅自己的候选保留此字段，不能向其他用户泄漏外部单号。
     private String outTradeNo;
+    /** 渠道（超时未支付扫描退单时透传） */
+    private String source;
+    /** 来源（超时未支付扫描退单时透传） */
+    private String channel;
 }

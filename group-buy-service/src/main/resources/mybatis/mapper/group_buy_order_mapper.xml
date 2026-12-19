@@ -62,6 +62,17 @@
         where team_id = #{teamId}
     </select>
 
+    <!-- 逆向超时扫描批量查团：禁止追加 valid_end_time > now() 过滤，否则已过期拼团会被全部过滤掉 -->
+    <select id="queryGroupBuyTeamByTeamIds" parameterType="java.util.Set" resultMap="dataMap">
+        select team_id, activity_id, target_count, complete_count, lock_count, status,
+               valid_start_time, valid_end_time, notify_type, notify_url
+        from group_buy_order
+        where team_id in
+        <foreach item="teamId" collection="teamIds" open="(" separator="," close=")">
+            #{teamId}
+        </foreach>
+    </select>
+
     <update id="updateAddCompleteCount" parameterType="java.lang.String">
        <![CDATA[
         update group_buy_order

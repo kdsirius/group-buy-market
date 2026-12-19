@@ -9,6 +9,7 @@ import com.sirius.model.bo.TeamRefundSuccessBO;
 import com.sirius.model.bo.TradeRefundBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.model.bo.TradeRefundResultBO;
+import com.sirius.model.bo.UserGroupBuyOrderDetailBO;
 import com.sirius.model.enums.RefundType;
 import com.sirius.model.enums.TradeOrderStatus;
 import com.sirius.repository.TradeRepository;
@@ -18,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -94,6 +96,7 @@ public class TradeRefundServiceImpl implements ITradeRefundService {
                 .orderId(orderId)
                 .teamId(teamId)
                 .activityId(team.getActivityId())
+                .outTradeNo(refund.getOutTradeNo())
                 .build());
 
         return TradeRefundResultBO.builder()
@@ -123,6 +126,11 @@ public class TradeRefundServiceImpl implements ITradeRefundService {
         }
 
         strategy.reverseStock(teamRefundSuccess);
+    }
+
+    @Override
+    public List<UserGroupBuyOrderDetailBO> queryTimeoutUnpaidOrderList() {
+        return tradeRepository.queryTimeoutUnpaidOrderList();
     }
 
 }
