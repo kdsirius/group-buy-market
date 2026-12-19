@@ -1,6 +1,6 @@
 # 系统现态架构总览（Living Spec）
 
-> 本文件只描述**仓库当前最新真实状态**（截至 `43 / 2-29`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
+> 本文件只描述**仓库当前最新真实状态**（截至 `44 / 2-30`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
 
 ## 1. 模块结构（单仓库三模块 MVC Monorepo）
 
@@ -48,7 +48,7 @@
 1. **首页试算**：`MarketIndexController.queryGroupBuyMarketConfig`（挂载 `@RateLimiterAccessInterceptor`）→ `MarketServiceImpl`（异步 5000ms 加载 + `ActivityRepository` 30 分钟旁路缓存 + 折扣策略计算）
 2. **正向锁单**：`TradeServiceImpl.lockMarketPayOrder` → 查全状态明细（`CREATE` 复用、`COMPLETE`/`CLOSE` 拒绝）→ 试算人群校验 → 参团走 `TradeRepository.occupyTeamStock` Lua 预占 → DB 事务落库（返回 `teamId` 与 `orderId`，失败调 `recoveryTeamStock`）
 3. **正向结算**：`TradeServiceImpl.settlementMarketPayOrder` → 黑名单校验 → 查单白名单 `!CREATE` 拦截 → 团有效期校验 → DB 事务更新明细（带 `status=0` CAS）、累加成团数、末笔写 `notify_task` → 委托 `ITradeTaskService.execNotifyJob(teamId)` 即时触发通知（失败由 `GroupBuyNotifyJob` → `ITradeTaskService.execNotifyJob()` 每 15 秒补偿，满 5 次置 `ERROR`）
-4. **逆向退单（三场景策略全部落地）**：`TradeRefundServiceImpl.refundOrder` → 参数/存在性校验 → `CLOSE` 幂等返回 `REPEAT` → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由（三类策略均在单事务落库写退单 MQ `notify_task`，提交后经 `ThreadPoolExecutor` 异步调用 `ITradeTaskService.execNotifyJob(notifyTask)` 推送 `topic.team_refund`）：
+4. **逆向退单（策略模式 + 模板方法基类）**：`TradeRefundServiceImpl.refundOrder` 保持清晰线性 MVC 编排（参数校验 → 查全状态明细 → `CLOSE` 幂等返回 `REPEAT` 不查团表 → 查团表 → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由）；三类策略统一继承 `AbstractRefundOrderStrategy`（固化「入口日志 → 子类 `doRefundOrder` 单事务落库写 `notify_task` → 提交后经 `ThreadPoolExecutor` 异步即时派发 `topic.team_refund` 且异常隔离」模板骨架，复用 `doReverseStock`，并保留 `reverseStock` 为抽象方法防误恢复）：
    - 未支付未成团：`Unpaid2RefundStrategy` → `TradeRepository.unpaid2Refund` 更新明细 `0→2`、团 `lock_count-1` 并写入 `TRADE_UNPAID2REFUND` 任务（`type=unpaid_unlock`）；
    - 已支付未成团：`Paid2RefundStrategy` → `TradeRepository.paid2Refund` 更新明细 `1→2`、扣团 `lock_count-1` 与 `complete_count-1` 并写入 `TRADE_PAID2REFUND` 任务（`type=paid_unformed`）；
    - 已支付已成团（兼容团状态 `complete(1)` 与 `COMPLETE_FAIL(3)`）：`PaidTeam2RefundStrategy` → 按 `completeCount == 1` 判定末笔转 `fail(2)`、非末笔转 `COMPLETE_FAIL(3)`，调用 `TradeRepository.paidTeam2Refund` 单事务更新明细 `1→2`、扣团计数与状态迁移并写入 `TRADE_PAID_TEAM2REFUND` 任务（`type=paid_formed`）。
