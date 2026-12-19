@@ -22,7 +22,7 @@
   - `RateLimiterAutoConfiguration` 注册的原生 `Advisor` 必须标注 `@Role(BeanDefinition.ROLE_INFRASTRUCTURE)`，否则会被 Spring 代理创建器过滤或引发告警；
   - 限流缓存 Key 必须包含**方法签名隔离前缀**（`compositeKey`），禁止仅用业务参数值导致跨接口串台。
 
-## 4. 正逆向状态机、CAS 互斥、通知任务、限购与锁单量恢复边界（40 / 2-26 ~ 43 / 2-29）
+## 4. 正逆向状态机、CAS 互斥、通知任务、限购与锁单量恢复边界（40 / 2-26 ~ 44 / 2-30）
 
 - **全状态查询的调用方守卫**：`group_buy_order_list_mapper.xml#queryGroupBuyOrderRecordByOutTradeNo` 已移除 `status = 0`，因此：
   - 正向锁单（`TradeServiceImpl.lockMarketPayOrder`）：仅 `CREATE(0)` 幂等复用；`COMPLETE(1)` / `CLOSE(2)` 必须显式抛 `E0104` 拒绝重锁，防止无唯一索引的 `out_trade_no` 插入多行引发 `TooManyResultsException`。
@@ -35,11 +35,11 @@
   - `notify_task` 全链路（`insert`、`queryUnExecutedNotifyTaskList`、`queryUnExecutedNotifyTaskByTeamId`、`updateNotifyTaskStatusSuccess/Retry/Error`）必须完整透传 `notify_category` 与 `uuid`，且状态更新必须带 **`team_id = #{teamId} and uuid = #{uuid} and notify_status in (0, 2)`**，严禁退化为仅按 `team_id` 批量更新；
   - `NotifyTaskBO.lockKey()` 必须优先使用 `uuid`（仅在 `uuid` 为空时回退 `teamId`），防止多任务共用同一锁键或退化为 `notify_job_lock_key_null`；
   - `ITradeTaskService` / `TradeTaskServiceImpl` 统一承接成团与三类退单通知；失败阈值固定为 `notifyCount + 1 >= 5`（第 5 次失败即置终态 `ERROR`），禁止退化为 `notifyCount > 4`；
-  - 三个退单策略（`Unpaid2RefundStrategy` / `Paid2RefundStrategy` / `PaidTeam2RefundStrategy`）均须在仓储事务提交后再经 `ThreadPoolConfig` 线程池异步调用 `execNotifyJob(notifyTask)`；异步异常只记日志不回抛，由 `GroupBuyNotifyJob` 兜底补偿。
+  - 三个退单策略（`Unpaid2RefundStrategy` / `Paid2RefundStrategy` / `PaidTeam2RefundStrategy`）统一继承 `AbstractRefundOrderStrategy`，由模板方法 `refundOrder`（不加 `final` 兼容 Spring CGLIB 代理）固化「本地事务落库 → 提交后经 `ThreadPoolConfig` 线程池异步调用 `execNotifyJob(notifyTask)`」骨架；异步异常只记日志绝不回抛，由 `GroupBuyNotifyJob` 兜底补偿；基类保留 `reverseStock` 为抽象方法，强制子类显式决定是否调用 `doReverseStock`。
 - **限购计次与 `biz_id` 解耦边界**：`queryOrderCountByActivityId` 当前统计全状态并直接用于拼接 `biz_id = activityId_userId_(count+1)`；**严禁直接给该 SQL 加 `and status != 2`**（退单重锁会撞重复 `biz_id`）。若未来支持“未支付退单返还限购次数”，必须将有效限购统计与 `biz_id` 唯一序号彻底解耦。
 - **退单 MQ 幂等恢复 Redis 锁单量红线（43 / 2-29）**：
   - **Key 单一真相源**：`_recovery` Key 必须统一调用 `TradeRepository.generateRecoveryTeamStockKey(activityId, teamId)`（`group_buy_market_team_stock_{activityId}_{teamId}_recovery`），严禁硬编码拼接导致与 `OCCUPY_TEAM_STOCK_LUA` 失配；
   - **已成团禁恢复**：`PaidTeam2RefundStrategy.reverseStock` 严禁触碰 Redis 递增 `_recovery`，仅 `Unpaid2RefundStrategy` 与 `Paid2RefundStrategy` 释放名额；
   - **防重锁 TTL 单位与拆箱守卫**：`TradeRepository.refund2AddRecovery` 订单防重锁 `group_buy_market_refund_lock_{orderId}` 须显式使用 `30L, TimeUnit.DAYS`（严禁将毫秒数误传 `TimeUnit.MINUTES`），判锁使用 `Boolean.TRUE.equals(lockAcquired)`，`_recovery` 使用带 `1L, TimeUnit.DAYS` 的原子自增防孤儿 Key；递增失败时释放锁（解锁异常不掩盖主异常）并重抛触发 MQ 重试；
   - **毒消息隔离**：`RefundSuccessMessageListener` 对空消息、畸形 JSON、非法/缺失 `type`（`ILLEGAL_PARAMETER` / `E0107`）打 error 告警确认跳过，防无死信队列无限重投；对可恢复基础设施异常必须重抛触发 MQ 重试。
-- **回归单测保护**：以上正逆向、通知任务与锁单量恢复红线已由 `TradeRefundFlowUnitTest`（9 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）、`PaidTeamRefundAndNotifyUuidUnitTest`（8 项）、`RefundReverseStockUnitTest`（8 项）共 36 项纯内存用例锁定，严禁擅自删除或放宽断言。
+- **回归单测保护**：以上正逆向、通知任务、锁单量恢复与模板基类红线已由 `TradeRefundFlowUnitTest`（9 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）、`PaidTeamRefundAndNotifyUuidUnitTest`（8 项）、`RefundReverseStockUnitTest`（8 项）、`RefundStrategyTemplateUnitTest`（6 项）共 42 项纯内存用例锁定，严禁擅自删除或放宽断言。
