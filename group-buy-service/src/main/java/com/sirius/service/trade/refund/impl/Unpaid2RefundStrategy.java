@@ -2,6 +2,7 @@ package com.sirius.service.trade.refund.impl;
 
 import com.alibaba.fastjson.JSON;
 import com.sirius.model.bo.NotifyTaskBO;
+import com.sirius.model.bo.TeamRefundSuccessBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.repository.TradeRepository;
 import com.sirius.service.trade.ITradeTaskService;
@@ -52,6 +53,16 @@ public class Unpaid2RefundStrategy implements IRefundOrderStrategy {
                 }
             });
         }
+    }
+
+    @Override
+    public void reverseStock(TeamRefundSuccessBO teamRefundSuccess) {
+        log.info("退单；恢复锁单量 - 未支付，未成团，恢复锁单库存 userId:{} activityId:{} teamId:{} orderId:{}",
+                teamRefundSuccess.getUserId(), teamRefundSuccess.getActivityId(),
+                teamRefundSuccess.getTeamId(), teamRefundSuccess.getOrderId());
+        String recoveryTeamStockKey = TradeRepository.generateRecoveryTeamStockKey(
+                teamRefundSuccess.getActivityId(), teamRefundSuccess.getTeamId());
+        tradeRepository.refund2AddRecovery(recoveryTeamStockKey, teamRefundSuccess.getOrderId());
     }
 
 }

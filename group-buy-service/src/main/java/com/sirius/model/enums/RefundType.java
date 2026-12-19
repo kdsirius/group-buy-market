@@ -70,4 +70,20 @@ public enum RefundType {
                                 + ", orderStatus=" + orderStatus));
     }
 
+    /**
+     * 根据退单类型编码反查枚举（供消费退单 MQ 恢复锁单量时路由策略）。
+     */
+    public static RefundType getByCode(String code) {
+        if (code != null) {
+            for (RefundType type : values()) {
+                if (type.getCode().equals(code)) {
+                    return type;
+                }
+            }
+        }
+        throw new AppException(
+                ResponseCode.E0107.getCode(),
+                ResponseCode.E0107.getInfo() + ": type=" + code);
+    }
+
 }

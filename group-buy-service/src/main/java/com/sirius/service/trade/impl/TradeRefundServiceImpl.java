@@ -5,6 +5,7 @@ import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.bo.GroupBuyTeamBO;
 import com.sirius.model.bo.MarketPayOrderBO;
+import com.sirius.model.bo.TeamRefundSuccessBO;
 import com.sirius.model.bo.TradeRefundBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.model.bo.TradeRefundResultBO;
@@ -101,6 +102,27 @@ public class TradeRefundServiceImpl implements ITradeRefundService {
                 .teamId(teamId)
                 .behavior(TradeRefundResultBO.Behavior.SUCCESS)
                 .build();
+    }
+
+    @Override
+    public void restoreTeamLockStock(TeamRefundSuccessBO teamRefundSuccess) throws Exception {
+        if (teamRefundSuccess == null) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER);
+        }
+
+        log.info("逆向流程，恢复锁单量 type:{} userId:{} activityId:{} teamId:{} orderId:{}",
+                teamRefundSuccess.getType(), teamRefundSuccess.getUserId(),
+                teamRefundSuccess.getActivityId(), teamRefundSuccess.getTeamId(),
+                teamRefundSuccess.getOrderId());
+
+        RefundType refundType = RefundType.getByCode(teamRefundSuccess.getType());
+        IRefundOrderStrategy strategy = refundOrderStrategyMap.get(refundType.getStrategy());
+        if (strategy == null) {
+            log.error("逆向流程，未找到对应的锁单量恢复策略 Bean strategy:{}", refundType.getStrategy());
+            throw new AppException(ResponseCode.E0107);
+        }
+
+        strategy.reverseStock(teamRefundSuccess);
     }
 
 }
