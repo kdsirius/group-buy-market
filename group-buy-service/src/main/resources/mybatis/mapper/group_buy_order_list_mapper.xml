@@ -106,4 +106,19 @@
         where user_id = #{userId} and order_id = #{orderId} and status = 1
     </update>
 
+    <!-- 关联团表按 t.valid_end_time 判定拼团超时（与结算校验一致），并过滤 t.status = 0 防止脏数据占满 limit 窗口 -->
+    <select id="queryTimeoutUnpaidOrderList" resultMap="dataMap">
+        select l.user_id, l.team_id, l.order_id, l.activity_id, l.start_time,
+               l.end_time, l.goods_id, l.source, l.channel, l.original_price, l.deduction_price,
+               l.pay_price, l.status, l.out_trade_no, l.out_trade_time
+        from group_buy_order_list l
+                 inner join group_buy_order t on t.team_id = l.team_id
+        where l.status = 0
+          and l.out_trade_time is null
+          and t.status = 0
+          and now() > t.valid_end_time
+        order by l.id asc
+        limit 10
+    </select>
+
 </mapper>

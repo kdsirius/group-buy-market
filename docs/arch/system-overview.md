@@ -1,13 +1,13 @@
 # 系统现态架构总览（Living Spec）
 
-> 本文件只描述**仓库当前最新真实状态**（截至 `44 / 2-30`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
+> 本文件只描述**仓库当前最新真实状态**（截至 `45 / 2-31`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
 
 ## 1. 模块结构（单仓库三模块 MVC Monorepo）
 
 | 模块 | 端口 / 产物 | 包根与核心职责 |
 | --- | --- | --- |
 | `common-wrench-starter` | 薄 JAR（无 repackage） | `com.sirius.wrench.dcc`（Redis Pub/Sub 动态配置中心，支持结构化消息与含冒号默认值）、`com.sirius.wrench.ratelimiter`（基于 Spring 原生 `Advisor` 的零 AspectJ 令牌桶限流 + 黑名单 + DCC 动态开关） |
-| `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、基于 `uuid` 的公共通知任务服务与 MQ 发布、完整三场景逆向退单策略及消费退单 MQ 幂等恢复 Redis 锁单量 |
+| `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、基于 `uuid` 的公共通知任务服务与 MQ 发布、完整三场景逆向退单策略（含 HTTP 接口与超时未支付扫描 Job）及消费退单 MQ 幂等恢复 Redis 锁单量 |
 | `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 支付、消费成团 MQ 推进履约发货 |
 
 两个业务服务内部包对称：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model`（`bo`/`dto`/`po`/`enums`）/ `config` / `common`。
@@ -41,14 +41,17 @@
 - **序号兜底占位**：`group_buy_market_team_stock_{activityId}_{teamId}_{occupy}`（`SETNX` 防极端冲突）
 - **旁路业务缓存**：活动/折扣短 Key（`RedisCacheHelper`，30 分钟 TTL）
 - **DCC 动态配置**：由 `common-wrench-starter` 统一按 `sirius.wrench.dcc.system`（`group-buy-market`）命名空间与 Pub/Sub Channel 管理
-- **通知任务分布式锁**：`GroupBuyNotifyJob` 抢占 `group_buy_market_notify_job_exec_lock`（Redisson `tryLock`）
+- **通知任务分布式锁**：`GroupBuyNotifyJob` 抢占 `group_buy_market_notify_job_exec`（Redisson `tryLock(3, 0, SECONDS)` 看门狗续期）
+- **超时未支付退单任务分布式锁**：`TimeoutRefundJob` 抢占 `group_buy_market_timeout_refund_job_exec`（Redisson `tryLock(3, 0, SECONDS)` 看门狗续期）
 
 ## 4. 核心主链路现状
 
 1. **首页试算**：`MarketIndexController.queryGroupBuyMarketConfig`（挂载 `@RateLimiterAccessInterceptor`）→ `MarketServiceImpl`（异步 5000ms 加载 + `ActivityRepository` 30 分钟旁路缓存 + 折扣策略计算）
 2. **正向锁单**：`TradeServiceImpl.lockMarketPayOrder` → 查全状态明细（`CREATE` 复用、`COMPLETE`/`CLOSE` 拒绝）→ 试算人群校验 → 参团走 `TradeRepository.occupyTeamStock` Lua 预占 → DB 事务落库（返回 `teamId` 与 `orderId`，失败调 `recoveryTeamStock`）
 3. **正向结算**：`TradeServiceImpl.settlementMarketPayOrder` → 黑名单校验 → 查单白名单 `!CREATE` 拦截 → 团有效期校验 → DB 事务更新明细（带 `status=0` CAS）、累加成团数、末笔写 `notify_task` → 委托 `ITradeTaskService.execNotifyJob(teamId)` 即时触发通知（失败由 `GroupBuyNotifyJob` → `ITradeTaskService.execNotifyJob()` 每 15 秒补偿，满 5 次置 `ERROR`）
-4. **逆向退单（策略模式 + 模板方法基类）**：`TradeRefundServiceImpl.refundOrder` 保持清晰线性 MVC 编排（参数校验 → 查全状态明细 → `CLOSE` 幂等返回 `REPEAT` 不查团表 → 查团表 → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由）；三类策略统一继承 `AbstractRefundOrderStrategy`（固化「入口日志 → 子类 `doRefundOrder` 单事务落库写 `notify_task` → 提交后经 `ThreadPoolExecutor` 异步即时派发 `topic.team_refund` 且异常隔离」模板骨架，复用 `doReverseStock`，并保留 `reverseStock` 为抽象方法防误恢复）：
+4. **逆向退单（策略模式 + 模板方法基类 + 双触发入口）**：
+   - **触发入口**：① HTTP 接口 `POST /api/v1/gbm/trade/refund_market_pay_order`（`MarketTradeController.refundMarketPayOrder` 仅承接 DTO 跨界校验与映射，严格转为 `TradeRefundBO` 调用服务层，不挂限流注解）；② 定时任务 `TimeoutRefundJob`（默认每 5 分钟由 `group-buy.job.timeout-refund.enabled/cron` 控制，空扫静默，Redisson 看门狗分布式锁防重入，单笔异常隔离）调用 `ITradeRefundService.queryTimeoutUnpaidOrderList()` 扫描 `l.status = 0 and l.out_trade_time is null and t.status = 0 and now() > t.valid_end_time limit 10` 后逐笔触发退单；
+   - **核心编排**：`TradeRefundServiceImpl.refundOrder` 保持清晰线性 MVC 编排（参数校验 → 查全状态明细 → `CLOSE` 幂等返回 `REPEAT` 不查团表 → 查团表 → `RefundType.getRefundType(teamStatus, orderStatus)` 枚举策略路由）；三类策略统一继承 `AbstractRefundOrderStrategy`（固化「入口日志 → 子类 `doRefundOrder` 单事务落库写 `notify_task`（载荷统一携带 `outTradeNo`）→ 提交后经 `ThreadPoolExecutor` 异步即时派发 `topic.team_refund` 且异常隔离」模板骨架，复用 `doReverseStock`，并保留 `reverseStock` 为抽象方法防误恢复）：
    - 未支付未成团：`Unpaid2RefundStrategy` → `TradeRepository.unpaid2Refund` 更新明细 `0→2`、团 `lock_count-1` 并写入 `TRADE_UNPAID2REFUND` 任务（`type=unpaid_unlock`）；
    - 已支付未成团：`Paid2RefundStrategy` → `TradeRepository.paid2Refund` 更新明细 `1→2`、扣团 `lock_count-1` 与 `complete_count-1` 并写入 `TRADE_PAID2REFUND` 任务（`type=paid_unformed`）；
    - 已支付已成团（兼容团状态 `complete(1)` 与 `COMPLETE_FAIL(3)`）：`PaidTeam2RefundStrategy` → 按 `completeCount == 1` 判定末笔转 `fail(2)`、非末笔转 `COMPLETE_FAIL(3)`，调用 `TradeRepository.paidTeam2Refund` 单事务更新明细 `1→2`、扣团计数与状态迁移并写入 `TRADE_PAID_TEAM2REFUND` 任务（`type=paid_formed`）。

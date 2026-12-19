@@ -26,4 +26,7 @@ public class TradeRefundOrderBO {
     /** 预购订单ID */
     private String orderId;
 
+    /** 外部交易单号（写入退单 MQ 载荷，供商城侧按单号驱动退款） */
+    private String outTradeNo;
+
 }

@@ -32,6 +32,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -460,6 +462,7 @@ public class TradeRepository {
         payload.put("userId", refundOrder.getUserId());
         payload.put("teamId", refundOrder.getTeamId());
         payload.put("orderId", refundOrder.getOrderId());
+        payload.put("outTradeNo", refundOrder.getOutTradeNo());
         payload.put("activityId", refundOrder.getActivityId());
 
         String uuid = refundOrder.getTeamId() + Constants.UNDERLINE
@@ -615,6 +618,56 @@ public class TradeRepository {
     public static String generateRecoveryTeamStockKey(Long activityId, String teamId) {
         String teamStockKey = generateTeamStockKey(activityId, teamId);
         return teamStockKey == null ? null : teamStockKey + "_recovery";
+    }
+
+    /**
+     * 查询超时未支付锁单列表并批量补齐所属拼团信息，供定时退单任务遍历处理。
+     */
+    public List<UserGroupBuyOrderDetailBO> queryTimeoutUnpaidOrderList() {
+        List<GroupBuyOrderList> timeoutOrderLists = groupBuyOrderListDao.queryTimeoutUnpaidOrderList();
+        if (timeoutOrderLists == null || timeoutOrderLists.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Set<String> teamIds = timeoutOrderLists.stream()
+                .map(GroupBuyOrderList::getTeamId)
+                .filter(StringUtils::isNotBlank)
+                .collect(Collectors.toSet());
+        if (teamIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<GroupBuyOrder> groupBuyOrders = groupBuyOrderDao.queryGroupBuyTeamByTeamIds(teamIds);
+        if (groupBuyOrders == null || groupBuyOrders.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<String, GroupBuyOrder> teamMap = groupBuyOrders.stream()
+                .collect(Collectors.toMap(GroupBuyOrder::getTeamId, order -> order, (first, second) -> first));
+
+        List<UserGroupBuyOrderDetailBO> result = new ArrayList<>(timeoutOrderLists.size());
+        for (GroupBuyOrderList orderList : timeoutOrderLists) {
+            GroupBuyOrder team = teamMap.get(orderList.getTeamId());
+            if (team == null) {
+                log.warn("超时未支付订单对应拼团记录不存在，跳过处理 userId:{} teamId:{} outTradeNo:{}",
+                        orderList.getUserId(), orderList.getTeamId(), orderList.getOutTradeNo());
+                continue;
+            }
+            result.add(UserGroupBuyOrderDetailBO.builder()
+                    .userId(orderList.getUserId())
+                    .teamId(team.getTeamId())
+                    .activityId(team.getActivityId())
+                    .targetCount(team.getTargetCount())
+                    .completeCount(team.getCompleteCount())
+                    .lockCount(team.getLockCount())
+                    .validStartTime(team.getValidStartTime())
+                    .validEndTime(team.getValidEndTime())
+                    .outTradeNo(orderList.getOutTradeNo())
+                    .source(orderList.getSource())
+                    .channel(orderList.getChannel())
+                    .build());
+        }
+        return result;
     }
 
     public static String generateRefundLockKey(String orderId) {
