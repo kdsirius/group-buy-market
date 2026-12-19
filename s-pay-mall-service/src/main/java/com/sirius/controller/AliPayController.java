@@ -1,7 +1,13 @@
 package com.sirius.controller;
 
 import com.alipay.api.internal.util.AlipaySignature;
+import com.sirius.model.Order;
+import com.sirius.model.UserOrderPageBO;
 import com.sirius.model.dto.request.CreatePayRequestDTO;
+import com.sirius.model.dto.request.QueryOrderListRequestDTO;
+import com.sirius.model.dto.request.RefundOrderRequestDTO;
+import com.sirius.model.dto.response.QueryOrderListResponseDTO;
+import com.sirius.model.dto.response.RefundOrderResponseDTO;
 import com.sirius.service.order.IOrderService;
 import com.sirius.model.dto.request.NotifyRequestDTO;
 import com.sirius.model.dto.response.Response;
@@ -18,8 +24,11 @@ import org.springframework.web.bind.annotation.*;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 支付宝入口：下单拿表单（本节）+ 回调验签（改状态在 3-6）。
@@ -137,6 +146,132 @@ public class AliPayController {
         } catch (Exception e) {
             log.error("支付回调处理异常", e);
             return "false";
+        }
+    }
+
+    /**
+     * 游标分页查询用户订单列表（按主键倒序向旧翻页）。
+     */
+    @PostMapping("query_user_order_list")
+    public Response<QueryOrderListResponseDTO> queryUserOrderList(@RequestBody(required = false) QueryOrderListRequestDTO request) {
+        if (request == null
+                || StringUtils.isBlank(request.getUserId())
+                || (request.getLastId() != null && request.getLastId() <= 0)
+                || (request.getPageSize() != null && request.getPageSize() <= 0)) {
+            return Response.<QueryOrderListResponseDTO>builder()
+                    .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
+                    .info(ResponseCode.ILLEGAL_PARAMETER.getInfo())
+                    .build();
+        }
+        String userId = request.getUserId().trim();
+        try {
+            log.info("查询用户订单列表开始 userId={} lastId={} pageSize={}",
+                    userId, request.getLastId(), request.getPageSize());
+
+            UserOrderPageBO pageBO = orderService.queryUserOrderList(
+                    userId, request.getLastId(), request.getPageSize());
+            List<Order> orderList = pageBO.getOrderList() == null
+                    ? Collections.emptyList() : pageBO.getOrderList();
+
+            List<QueryOrderListResponseDTO.OrderInfo> orderInfoList = orderList.stream()
+                    .map(order -> QueryOrderListResponseDTO.OrderInfo.builder()
+                            .id(order.getId())
+                            .userId(order.getUserId())
+                            .productId(order.getProductId())
+                            .productName(order.getProductName())
+                            .orderId(order.getOrderId())
+                            .orderTime(order.getOrderTime())
+                            .totalAmount(order.getTotalAmount())
+                            .status(order.getOrderStatus() != null ? order.getOrderStatus().getCode() : null)
+                            .payUrl(order.getPayUrl())
+                            .marketType(order.getMarketType())
+                            .marketDeductionAmount(order.getMarketDeductionAmount())
+                            .payAmount(order.getPayAmount())
+                            .payTime(order.getPayTime())
+                            .build())
+                    .collect(Collectors.toList());
+
+            QueryOrderListResponseDTO responseDTO = QueryOrderListResponseDTO.builder()
+                    .orderList(orderInfoList)
+                    .hasMore(pageBO.isHasMore())
+                    .lastId(pageBO.getLastId())
+                    .build();
+
+            log.info("查询用户订单列表完成 userId={} count={} hasMore={}",
+                    userId, orderInfoList.size(), pageBO.isHasMore());
+            return Response.<QueryOrderListResponseDTO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(responseDTO)
+                    .build();
+        } catch (AppException e) {
+            log.warn("查询用户订单列表被业务校验拦截 userId={} code={}", userId, e.getCode());
+            return Response.<QueryOrderListResponseDTO>builder()
+                    .code(e.getCode())
+                    .info(e.getInfo())
+                    .build();
+        } catch (Exception e) {
+            log.error("查询用户订单列表失败 userId={}", userId, e);
+            return Response.<QueryOrderListResponseDTO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(ResponseCode.UN_ERROR.getInfo())
+                    .build();
+        }
+    }
+
+    /**
+     * 用户申请退单（46/3-7 仅执行商城本地关单与归属/状态守卫）。
+     */
+    @PostMapping("refund_order")
+    public Response<RefundOrderResponseDTO> refundOrder(@RequestBody(required = false) RefundOrderRequestDTO request) {
+        if (request == null || StringUtils.isAnyBlank(request.getUserId(), request.getOrderId())) {
+            return Response.<RefundOrderResponseDTO>builder()
+                    .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
+                    .info(ResponseCode.ILLEGAL_PARAMETER.getInfo())
+                    .build();
+        }
+        String userId = request.getUserId().trim();
+        String orderId = request.getOrderId().trim();
+        try {
+            log.info("用户退单开始 userId={} orderId={}", userId, orderId);
+
+            boolean success = orderService.refundOrder(userId, orderId);
+            RefundOrderResponseDTO responseDTO = RefundOrderResponseDTO.builder()
+                    .success(success)
+                    .orderId(orderId)
+                    .message(success ? "退单成功" : "退单失败，订单不存在、已关闭或不属于该用户")
+                    .build();
+
+            log.info("用户退单完成 userId={} orderId={} success={}", userId, orderId, success);
+            return Response.<RefundOrderResponseDTO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(responseDTO)
+                    .build();
+        } catch (AppException e) {
+            log.warn("用户退单被业务校验拦截 userId={} orderId={} code={}", userId, orderId, e.getCode());
+            RefundOrderResponseDTO responseDTO = RefundOrderResponseDTO.builder()
+                    .success(false)
+                    .orderId(orderId)
+                    .message(e.getInfo())
+                    .build();
+            return Response.<RefundOrderResponseDTO>builder()
+                    .code(e.getCode())
+                    .info(e.getInfo())
+                    .data(responseDTO)
+                    .build();
+        } catch (Exception e) {
+            log.error("用户退单失败 userId={} orderId={}", userId, orderId, e);
+            RefundOrderResponseDTO responseDTO = RefundOrderResponseDTO.builder()
+                    .success(false)
+                    .orderId(orderId)
+                    .message("退单失败，系统异常")
+                    .build();
+            return Response.<RefundOrderResponseDTO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(ResponseCode.UN_ERROR.getInfo())
+                    .data(responseDTO)
+                    .build();
         }
     }
 }

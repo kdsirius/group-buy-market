@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼团商城 · 我的订单</title>
+    <link rel="stylesheet" href="css/order-list.css">
+</head>
+<body>
+<main class="container">
+    <nav class="top-bar" aria-label="页面导航">
+        <a href="index.html">← 返回首页</a>
+        <div class="top-links">
+            <span id="userIdDisplay" class="account-tag"></span>
+            <a href="login.html">重新扫码</a>
+        </div>
+    </nav>
+
+    <header class="page-header">
+        <h1>我的订单</h1>
+        <div class="header-actions">
+            <button id="refreshBtn" class="ghost-btn" type="button">刷新列表</button>
+        </div>
+    </header>
+
+    <p id="pageFeedback" class="feedback" role="status" hidden></p>
+
+    <section id="orderList" class="order-list" aria-label="用户订单列表"></section>
+
+    <div id="loadingTip" class="loading-tip" hidden>正在加载订单…</div>
+
+    <div id="emptyState" class="empty-state" hidden>
+        <p>暂无订单记录，去首页发起拼团或单独购买试试吧。</p>
+        <a href="index.html">前往商品首页 →</a>
+    </div>
+
+    <div class="load-more-wrap">
+        <button id="loadMoreBtn" class="load-more-btn" type="button" hidden>加载更多</button>
+    </div>
+
+    <p class="notice">说明：订单列表按最新下单倒序游标分页展示；当前版本「申请退单」执行商城本地关单，拼团侧退单联动与支付退款闭环将在下一节对接。</p>
+</main>
+
+<dialog id="refundModal" aria-labelledby="refundModalTitle">
+    <h2 id="refundModalTitle">确认申请退单</h2>
+    <p id="refundOrderNo" class="modal-order-no"></p>
+    <p class="modal-desc">确认退单后，该订单在商城的状态将立即变更为「已关闭」且不可撤销，是否继续？</p>
+    <div class="button-group">
+        <button id="cancelRefund" class="cancel-btn" type="button">取消</button>
+        <button id="confirmRefund" class="confirm-btn" type="button">确认退单</button>
+    </div>
+</dialog>
+
+<script src="js/common.js"></script>
+<script src="js/order-list.js"></script>
+</body>
+</html>

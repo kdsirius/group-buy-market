@@ -9,6 +9,7 @@
         body { margin: 0; background: #f7f7f7; color: #292929; font-family: "Microsoft YaHei", sans-serif; }
         .container { max-width: 640px; margin: 0 auto; padding: 24px 20px 120px; }
         .account { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: #666; overflow-wrap: anywhere; }
+        .account-links { display: flex; gap: 12px; flex-shrink: 0; }
         a { color: #ad440e; }
         .product-info { margin: 20px 0; padding: 24px; background: #fff; border-radius: 12px; }
         .product-info img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
@@ -30,6 +31,8 @@
         .action-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 640px; display: flex; gap: 12px; padding: 16px 20px; background: #fff; box-shadow: 0 -3px 16px #0000000a; }
         .action-btn { flex: 1; }
         .buy-alone { background: #fbe9df; color: #ad440e; }
+        .order-list-link { display: inline-flex; align-items: center; justify-content: center; padding: 12px 14px; border-radius: 8px; border: 1px solid #e2cfc4; background: #fff; color: #ad440e; font-size: 14px; text-decoration: none; white-space: nowrap; }
+        .order-list-link:hover { background: #fff6f1; }
         .error-message { color: #b32424; padding: 12px; background: #fff0f0; border-radius: 8px; }
         [hidden] { display: none !important; }
         dialog { width: calc(100% - 40px); max-width: 430px; border: 0; border-radius: 12px; padding: 24px; }
@@ -45,7 +48,10 @@
 <main class="container">
     <header class="account">
         <span id="accountInfo"></span>
-        <a href="login.html">重新扫码</a>
+        <div class="account-links">
+            <a href="order-list.html">我的订单</a>
+            <a href="login.html">重新扫码</a>
+        </div>
     </header>
     <section class="product-info" aria-labelledby="productTitle">
         <img src="images/sku-keyboard-001.png" alt="商城测试商品示意图">
@@ -61,6 +67,7 @@
     <p class="notice">页面回跳不代表已付款；支付及成团结果以服务端回调和订单记录为准。</p>
 </main>
 <footer class="action-bar">
+    <a class="order-list-link" href="order-list.html">我的订单</a>
     <button class="action-btn buy-alone" disabled>单独购买</button>
     <button class="action-btn group-buy" disabled>开团购买</button>
 </footer>

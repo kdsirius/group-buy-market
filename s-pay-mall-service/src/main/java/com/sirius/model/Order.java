@@ -15,6 +15,8 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class Order {
+    /** 订单表自增主键，用于游标分页 */
+    private Long id;
     private String productId;
     private String productName;
     private String orderId;
@@ -22,6 +24,8 @@ public class Order {
     private BigDecimal totalAmount;
     private OrderStatus orderStatus;
     private String payUrl;
+    /** 支付完成时间 */
+    private Date payTime;
 
     /** 创建订单时就保存选择，恢复 CREATE 时不能被新请求改成原价单。 */
     private Integer marketType;

@@ -11,8 +11,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 订单与 PO 转换、条件状态持久化。
@@ -117,5 +119,43 @@ public class OrderRepository {
 
     public boolean changeOrderClose(String orderId) {
         return orderDao.changeOrderClose(orderId);
+    }
+
+    public List<Order> queryUserOrderList(String userId, Long lastId, Integer pageSize) {
+        List<PayOrder> payOrderList = orderDao.queryUserOrderList(userId, lastId, pageSize);
+        if (payOrderList == null || payOrderList.isEmpty()) {
+            return new ArrayList<>();
+        }
+        return payOrderList.stream().map(this::toOrder).collect(Collectors.toList());
+    }
+
+    public Order queryOrderByUserIdAndOrderId(String userId, String orderId) {
+        PayOrder po = orderDao.queryOrderByUserIdAndOrderId(userId, orderId);
+        if (po == null) {
+            return null;
+        }
+        return toOrder(po);
+    }
+
+    public boolean refundOrder(String userId, String orderId) {
+        return orderDao.refundOrder(userId, orderId) > 0;
+    }
+
+    private Order toOrder(PayOrder po) {
+        return Order.builder()
+                .id(po.getId())
+                .userId(po.getUserId())
+                .productId(po.getProductId())
+                .productName(po.getProductName())
+                .orderId(po.getOrderId())
+                .orderTime(po.getOrderTime())
+                .totalAmount(po.getTotalAmount())
+                .orderStatus(po.getStatus() != null ? OrderStatus.valueOf(po.getStatus()) : null)
+                .payUrl(po.getPayUrl())
+                .payTime(po.getPayTime())
+                .marketType(po.getMarketType())
+                .marketDeductionAmount(po.getMarketDeductionAmount())
+                .payAmount(po.getPayAmount())
+                .build();
     }
 }

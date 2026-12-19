@@ -1,6 +1,6 @@
 # 系统现态架构总览（Living Spec）
 
-> 本文件只描述**仓库当前最新真实状态**（截至 `45 / 2-31`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
+> 本文件只描述**仓库当前最新真实状态**（截至 `46 / 3-7`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
 
 ## 1. 模块结构（单仓库三模块 MVC Monorepo）
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `common-wrench-starter` | 薄 JAR（无 repackage） | `com.sirius.wrench.dcc`（Redis Pub/Sub 动态配置中心，支持结构化消息与含冒号默认值）、`com.sirius.wrench.ratelimiter`（基于 Spring 原生 `Advisor` 的零 AspectJ 令牌桶限流 + 黑名单 + DCC 动态开关） |
 | `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、基于 `uuid` 的公共通知任务服务与 MQ 发布、完整三场景逆向退单策略（含 HTTP 接口与超时未支付扫描 Job）及消费退单 MQ 幂等恢复 Redis 锁单量 |
-| `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 支付、消费成团 MQ 推进履约发货 |
+| `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 支付、消费成团 MQ 推进履约发货、用户订单倒序游标分页查询与商城侧本地退单关单（活跃前端位于 `docs/dev-ops/nginx/s-pay-mall/html/`） |
 
 两个业务服务内部包对称：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model`（`bo`/`dto`/`po`/`enums`）/ `config` / `common`。
 
@@ -56,3 +56,6 @@
    - 已支付未成团：`Paid2RefundStrategy` → `TradeRepository.paid2Refund` 更新明细 `1→2`、扣团 `lock_count-1` 与 `complete_count-1` 并写入 `TRADE_PAID2REFUND` 任务（`type=paid_unformed`）；
    - 已支付已成团（兼容团状态 `complete(1)` 与 `COMPLETE_FAIL(3)`）：`PaidTeam2RefundStrategy` → 按 `completeCount == 1` 判定末笔转 `fail(2)`、非末笔转 `COMPLETE_FAIL(3)`，调用 `TradeRepository.paidTeam2Refund` 单事务更新明细 `1→2`、扣团计数与状态迁移并写入 `TRADE_PAID_TEAM2REFUND` 任务（`type=paid_formed`）。
 5. **退单 MQ 消费与 Redis 锁单量恢复**：`RefundSuccessMessageListener` 消费 `topic.team_refund`（空消息/畸形 JSON/非法退单类型等不可重试毒消息告警跳过；Redis 等基础设施异常重抛触发 MQ 重试）→ `TradeRefundServiceImpl.restoreTeamLockStock` 按 `RefundType.getByCode(type)` 分流 → `Unpaid2RefundStrategy` / `Paid2RefundStrategy` 调用 `TradeRepository.refund2AddRecovery`（订单级防重锁 `30 天` + `_recovery` 原子自增 `1 天` TTL），`PaidTeam2RefundStrategy` 已成团不恢复直接返回。
+6. **商城用户订单列表游标分页与本地退单（46 / 3-7）**：
+   - **订单游标分页**：`POST /api/v1/alipay/query_user_order_list`（`AliPayController` 校验入参并仅在入口转换 `QueryOrderListRequestDTO / ResponseDTO`）→ `OrderServiceImpl.queryUserOrderList`（`pageSize` 默认 `10`、上限 `50`，多查 `1` 条探路计算 `hasMore` 与末条 `lastId`，返回纯内部 `UserOrderPageBO`）→ `pay_order_mapper.xml#queryUserOrderList` 按 `user_id = #{userId}` 与 `id < #{lastId} order by id desc limit #{pageSize}` 倒序向旧翻页；
+   - **商城本地退单与前端 UI**：`POST /api/v1/alipay/refund_order` → `OrderServiceImpl.refundOrder` 联合 `(userId, orderId)` 校验归属并拦截 `CLOSE` → `pay_order_mapper.xml#refundOrder` 带 `status != 'CLOSE'` CAS 守卫原子置 `CLOSE`（不越界调用拼团侧与支付宝退款，留待 `47 / 3-8`）；活跃前端 `docs/dev-ops/nginx/s-pay-mall/html/` 新增 `js/common.js` 与 `order-list.html / css / js`，并在 `index.html` 接通「我的订单」入口，沿用 `loginToken` Cookie 与智能端口基地址。
