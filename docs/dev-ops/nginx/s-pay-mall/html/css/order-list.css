@@ -1,0 +1,386 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #f7f7f7;
+    color: #292929;
+    font-family: "Microsoft YaHei", sans-serif;
+}
+
+.container {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 20px 20px 64px;
+}
+
+a {
+    color: #ad440e;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+button:focus-visible,
+a:focus-visible {
+    outline: 3px solid #ad440e;
+    outline-offset: 3px;
+}
+
+.top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+}
+
+.top-links {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.account-tag {
+    color: #666;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.page-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.page-header h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.4;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ghost-btn {
+    border: 1px solid #e2cfc4;
+    background: #fff;
+    color: #ad440e;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ghost-btn:hover:not(:disabled) {
+    background: #fff6f1;
+}
+
+.feedback {
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.feedback.error {
+    color: #b32424;
+    background: #fff0f0;
+}
+
+.feedback.success {
+    color: #1c6b3a;
+    background: #eefaf2;
+}
+
+.order-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.order-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.order-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.order-no {
+    font-size: 13px;
+    color: #555;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.status-badge {
+    flex-shrink: 0;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-CREATE {
+    background: #f1f3f5;
+    color: #495057;
+}
+
+.status-PAY_WAIT {
+    background: #fff3e6;
+    color: #c85a00;
+}
+
+.status-PAY_SUCCESS {
+    background: #e7f5ff;
+    color: #1864ab;
+}
+
+.status-MARKET {
+    background: #f3f0ff;
+    color: #5f3dc4;
+}
+
+.status-DEAL_DONE {
+    background: #ebfbee;
+    color: #2b8a3e;
+}
+
+.status-CLOSE {
+    background: #f1f1f1;
+    color: #888;
+}
+
+.order-card-body {
+    padding: 14px 0;
+}
+
+.product-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.product-name {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #222;
+}
+
+.market-tag {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #fbe9df;
+    color: #ad440e;
+}
+
+.market-tag.normal {
+    background: #f2f2f2;
+    color: #666;
+}
+
+.meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.time-group {
+    font-size: 12px;
+    color: #777;
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+}
+
+.amount-group {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.pay-amount {
+    font-size: 20px;
+    font-weight: bold;
+    color: #ce4b0c;
+}
+
+.amount-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    color: #888;
+}
+
+.order-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f0f0f0;
+}
+
+.order-id-meta {
+    font-size: 12px;
+    color: #999;
+    font-variant-numeric: tabular-nums;
+}
+
+button {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+    font: inherit;
+}
+
+button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.refund-btn {
+    background: #fff;
+    color: #c92a2a;
+    border: 1px solid #f2b8b5;
+    padding: 7px 14px;
+    font-size: 13px;
+}
+
+.refund-btn:hover:not(:disabled) {
+    background: #fff5f5;
+}
+
+.refund-btn.closed {
+    color: #888;
+    border-color: #ddd;
+    background: #f5f5f5;
+}
+
+.load-more-wrap {
+    margin-top: 18px;
+    text-align: center;
+}
+
+.load-more-btn {
+    width: 100%;
+    background: #fff;
+    color: #ad440e;
+    border: 1px solid #e7cbbd;
+    padding: 12px 16px;
+    font-size: 14px;
+}
+
+.load-more-btn:hover:not(:disabled) {
+    background: #fff6f1;
+}
+
+.empty-state,
+.loading-tip {
+    margin-top: 20px;
+    padding: 36px 20px;
+    background: #fff;
+    border-radius: 12px;
+    text-align: center;
+    color: #777;
+    font-size: 14px;
+}
+
+.notice {
+    margin-top: 18px;
+    color: #777;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+dialog {
+    width: calc(100% - 40px);
+    max-width: 420px;
+    border: 0;
+    border-radius: 12px;
+    padding: 24px;
+}
+
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+dialog h2 {
+    margin: 0 0 12px;
+    font-size: 18px;
+}
+
+.modal-order-no {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333;
+    font-variant-numeric: tabular-nums;
+}
+
+.modal-desc {
+    margin: 0;
+    color: #666;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.button-group {
+    display: flex;
+    gap: 12px;
+    margin-top: 22px;
+}
+
+.button-group button {
+    flex: 1;
+}
+
+.cancel-btn {
+    background: #f1f1f1;
+    color: #333;
+}
+
+.confirm-btn {
+    background: #d95111;
+    color: #fff;
+}
+
+@media (max-width: 420px) {
+    .container {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .order-card {
+        padding: 14px 14px;
+    }
+}

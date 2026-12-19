@@ -35,4 +35,16 @@ public interface IOrderDao {
     /** 普通单从PAY_SUCCESS、营销单从MARKET进入DEAL_DONE。 */
     int changeOrderDealDone(@Param("orderId") String orderId);
 
+    /** 游标分页查询用户订单列表（按主键倒序向旧翻页）。 */
+    List<PayOrder> queryUserOrderList(@Param("userId") String userId,
+                                      @Param("lastId") Long lastId,
+                                      @Param("pageSize") Integer pageSize);
+
+    /** 按用户与订单号联合查询，校验订单归属。 */
+    PayOrder queryOrderByUserIdAndOrderId(@Param("userId") String userId,
+                                          @Param("orderId") String orderId);
+
+    /** 本地退单关单（带 status != 'CLOSE' CAS 守卫防并发重复成功）。 */
+    int refundOrder(@Param("userId") String userId, @Param("orderId") String orderId);
+
 }

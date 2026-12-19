@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.sirius.client.IGroupBuyMarketClient;
 import com.sirius.client.IPaymentClient;
 import com.sirius.client.IProductClient;
+import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.*;
 import com.sirius.model.enums.MarketType;
@@ -14,16 +15,23 @@ import com.sirius.repository.OrderRepository;
 import com.sirius.service.order.IOrderService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
 @Service
 @Slf4j
 public class OrderServiceImpl implements IOrderService {
+
+    /** 订单列表默认每页条数与单次查询上限，防止一次拉爆内存与数据库。 */
+    public static final int DEFAULT_PAGE_SIZE = 10;
+    public static final int MAX_PAGE_SIZE = 50;
 
     private final OrderRepository repository;
     private final IProductClient productClient;
@@ -210,5 +218,67 @@ public class OrderServiceImpl implements IOrderService {
     @Override
     public boolean changeOrderClose(String orderId) {
         return repository.changeOrderClose(orderId);
+    }
+
+    @Override
+    public UserOrderPageBO queryUserOrderList(String userId, Long lastId, Integer pageSize) {
+        if (StringUtils.isBlank(userId)) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "用户ID不能为空");
+        }
+        if (lastId != null && lastId <= 0) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "游标ID必须大于0");
+        }
+        if (pageSize != null && pageSize <= 0) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "每页条数必须大于0");
+        }
+
+        int effectivePageSize = pageSize == null ? DEFAULT_PAGE_SIZE : Math.min(pageSize, MAX_PAGE_SIZE);
+        // 多查询 1 条探路判断是否还有更多历史订单，避免额外 count(*) 全表扫描。
+        List<Order> queriedOrders = repository.queryUserOrderList(userId, lastId, effectivePageSize + 1);
+        if (queriedOrders == null) {
+            queriedOrders = Collections.emptyList();
+        }
+
+        boolean hasMore = queriedOrders.size() > effectivePageSize;
+        List<Order> pageOrders = hasMore
+                ? new ArrayList<>(queriedOrders.subList(0, effectivePageSize))
+                : new ArrayList<>(queriedOrders);
+        Long nextLastId = pageOrders.isEmpty() ? null : pageOrders.get(pageOrders.size() - 1).getId();
+
+        return UserOrderPageBO.builder()
+                .orderList(pageOrders)
+                .hasMore(hasMore)
+                .lastId(nextLastId)
+                .build();
+    }
+
+    @Override
+    public boolean refundOrder(String userId, String orderId) {
+        if (StringUtils.isAnyBlank(userId, orderId)) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "用户ID和订单号不能为空");
+        }
+
+        // 1. 按 (userId, orderId) 联合校验归属，防止水平越权操作他人订单。
+        Order order = repository.queryOrderByUserIdAndOrderId(userId, orderId);
+        if (order == null) {
+            log.warn("退单失败，订单不存在或不属于该用户 userId={} orderId={}", userId, orderId);
+            return false;
+        }
+
+        // 2. 已关闭订单直接拦截；其余状态（CREATE/PAY_WAIT/PAY_SUCCESS/MARKET/DEAL_DONE）允许本节执行本地关单。
+        if (OrderStatus.CLOSE.equals(order.getOrderStatus())) {
+            log.warn("退单失败，订单已关闭 userId={} orderId={} status={}", userId, orderId, order.getOrderStatus());
+            return false;
+        }
+
+        // 3. 46 / 3-7 仅执行商城本地关单（SQL 带 status != 'CLOSE' CAS 守卫）；
+        //    营销退单 RPC 调用、WAIT_REFUND 过渡态、支付宝退款与退单 MQ 消费闭环由 47 / 3-8 补齐。
+        boolean refunded = repository.refundOrder(userId, orderId);
+        if (refunded) {
+            log.info("本地退单成功 userId={} orderId={} prevStatus={}", userId, orderId, order.getOrderStatus());
+        } else {
+            log.warn("本地退单未更新记录（可能已被并发关闭） userId={} orderId={}", userId, orderId);
+        }
+        return refunded;
     }
 }
