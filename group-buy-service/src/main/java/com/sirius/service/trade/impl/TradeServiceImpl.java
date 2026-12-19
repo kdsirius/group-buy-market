@@ -206,6 +206,7 @@ public class TradeServiceImpl implements com.sirius.service.trade.ITradeService 
 
     private LockMarketPayOrderResponseDTO toLockResponse(MarketPayOrderBO order) {
         return LockMarketPayOrderResponseDTO.builder()
+                .teamId(order.getTeamId())
                 .orderId(order.getOrderId())
                 .originalPrice(order.getOriginalPrice())
                 .deductionPrice(order.getDeductionPrice())

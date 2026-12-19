@@ -4,7 +4,7 @@
 
 ## 当前节奏与顺序约定
 
-- **演进路径**：`43 / 2-29`（下一节）→ `47 / 3-8`（逆向退单与商城退款对接全闭环）→ 收官阶段（`37 / 2-23 ELK`、`38 / 2-24 监控`、本机轻量压测与最终集中部署 `24 / 28 / 48`）。
+- **演进路径**：`44 / 2-30`（下一节）→ `47 / 3-8`（逆向退单与商城退款对接全闭环）→ 收官阶段（`37 / 2-23 ELK`、`38 / 2-24 监控`、本机轻量压测与最终集中部署 `24 / 28 / 48`）。
 - **开发模式**：Vibe Engineering 2.0（小步增量 + 主仓库 `*UnitTest` 护栏 + GitHub Actions CI + 现态文档）。
 - **状态枚举**：`未开始` / `待验收` / `已通过` / `后移` / `跳过`。
 
@@ -28,7 +28,7 @@
 | 40 | 2-26 | 未支付退单流程（枚举策略路由 + 正向守卫 + SQL CAS） | 已通过 | 用户 IDEA 实测与 `TradeRefundFlowUnitTest`（10/10）全绿；同步升级 Vibe Engineering 2.0 与 GitHub Actions CI |
 | 41 | 2-27 | 已支付未成团退单 & 抽离公共通知服务 | 已通过 | 用户 IDEA 实测验收通过，纯内存单测 21/21 全绿（新增 `TradeTaskServiceUnitTest` 5 项 + `PaidUnformedRefundUnitTest` 6 项） |
 | 42 | 2-28 | 已支付已成团退单 & `notify_task` 升级 `uuid` | 已通过 | 用户 IDEA 实测验收通过，纯内存单测 28/28 全绿（新增 `PaidTeamRefundAndNotifyUuidUnitTest` 8 项，破坏性实验 2/2 拦截生效） |
-| 43 | 2-29 | 消费退单 MQ 幂等恢复 Redis 锁单量 | 未开始 | 参考 `2-29-xfg-refund-2-reverse-stock` |
+| 43 | 2-29 | 消费退单 MQ 幂等恢复 Redis 锁单量 | 已通过 | 用户 IDEA 实测三步联调验收通过，纯内存单测 36/36 全绿（新增 `RefundReverseStockUnitTest` 8 项，破坏性实验 2/2 拦截生效） |
 | 44 | 2-30 | 抽象基类 + 轻量化责任链重构退单 | 未开始 | 参考 `2-30-xfg-refund-design-refactor` |
 | 45 | 2-31 | 退单 HTTP 接口 & 超时未支付扫描 Job | 未开始 | 参考 `2-31-xfg-refund-intf-job` |
 | 46 | 3-7 | 商城用户订单列表游标分页 & 退单 UI | 未开始 | 参考 `3-7-xfg-order-list`（小商城） |

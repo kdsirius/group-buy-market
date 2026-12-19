@@ -1,5 +1,6 @@
 package com.sirius.service.trade.refund;
 
+import com.sirius.model.bo.TeamRefundSuccessBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 
 /**
@@ -16,5 +17,10 @@ public interface IRefundOrderStrategy {
      * 按具体逆向场景执行退单逻辑。
      */
     void refundOrder(TradeRefundOrderBO refundOrder) throws Exception;
+
+    /**
+     * 消费退单成功消息后按场景决定是否恢复 Redis 锁单量。
+     */
+    void reverseStock(TeamRefundSuccessBO teamRefundSuccess) throws Exception;
 
 }

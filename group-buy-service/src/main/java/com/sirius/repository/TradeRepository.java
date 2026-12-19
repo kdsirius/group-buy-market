@@ -212,6 +212,7 @@ public class TradeRepository {
         }
 
         return MarketPayOrderBO.builder()
+                .teamId(teamId)
                 .orderId(orderId)
                 .originalPrice(payDiscount.getOriginalPrice())
                 .deductionPrice(payDiscount.getDeductionPrice())
@@ -562,17 +563,64 @@ public class TradeRepository {
         redisService.incr(generateRecoveryTeamStockKey(activityId, teamId), ttlMinutes, TimeUnit.MINUTES);
     }
 
+    /**
+     * 退单 MQ 消费幂等恢复 Redis 锁单量：
+     * 1. 通过订单级防重锁（30 天 TTL）保证同一笔退单最多只递增一次 _recovery；
+     * 2. 使用带 1 天 TTL 的原子自增脚本递增 _recovery，防止新建孤儿 Key 永久残留；
+     * 3. 递增异常时释放防重锁并重抛原始异常，交由 RabbitMQ 重试保障最终一致。
+     */
+    public void refund2AddRecovery(String recoveryTeamStockKey, String orderId) {
+        if (StringUtils.isBlank(recoveryTeamStockKey) || StringUtils.isBlank(orderId)) {
+            log.warn("退单恢复锁单量参数不完整，跳过处理 recoveryTeamStockKey:{} orderId:{}",
+                    recoveryTeamStockKey, orderId);
+            return;
+        }
+
+        String lockKey = generateRefundLockKey(orderId);
+        // 显式使用 TimeUnit.DAYS，避免将毫秒数误传为分钟导致超长 TTL
+        Boolean lockAcquired = redisService.setNx(lockKey, 30L, TimeUnit.DAYS);
+        if (!Boolean.TRUE.equals(lockAcquired)) {
+            log.warn("订单 {} 恢复锁单量已执行或正在进行中，跳过重复消费 lockKey:{}", orderId, lockKey);
+            return;
+        }
+
+        try {
+            redisService.incr(recoveryTeamStockKey, 1L, TimeUnit.DAYS);
+            log.info("订单 {} 恢复锁单量成功 recoveryTeamStockKey:{}", orderId, recoveryTeamStockKey);
+        } catch (Exception e) {
+            log.error("订单 {} 恢复锁单量失败，释放防重锁待 MQ 重试 recoveryTeamStockKey:{}",
+                    orderId, recoveryTeamStockKey, e);
+            try {
+                redisService.remove(lockKey);
+            } catch (Exception unlockEx) {
+                log.warn("订单 {} 释放防重锁失败 lockKey:{}", orderId, lockKey, unlockEx);
+            }
+            throw e;
+        }
+    }
+
     private long resolveStockTtlMinutes(Integer validTime) {
         long baseMinutes = (validTime != null && validTime > 0) ? validTime : 0L;
         return baseMinutes + 60L;
     }
 
-    private String generateTeamStockKey(Long activityId, String teamId) {
+    public static String generateTeamStockKey(Long activityId, String teamId) {
+        if (activityId == null || StringUtils.isBlank(teamId)) {
+            return null;
+        }
         return "group_buy_market_team_stock_"
                 + activityId + Constants.UNDERLINE + teamId;
     }
 
-    private String generateRecoveryTeamStockKey(Long activityId, String teamId) {
-        return generateTeamStockKey(activityId, teamId) + "_recovery";
+    public static String generateRecoveryTeamStockKey(Long activityId, String teamId) {
+        String teamStockKey = generateTeamStockKey(activityId, teamId);
+        return teamStockKey == null ? null : teamStockKey + "_recovery";
+    }
+
+    public static String generateRefundLockKey(String orderId) {
+        if (StringUtils.isBlank(orderId)) {
+            return null;
+        }
+        return "group_buy_market_refund_lock_" + orderId;
     }
 }

@@ -3,8 +3,12 @@ package com.sirius.test.service.trade;
 import com.alibaba.fastjson.JSON;
 import com.sirius.model.bo.TradeRefundBO;
 import com.sirius.model.bo.TradeRefundResultBO;
+import com.sirius.model.dto.request.LockMarketPayOrderRequestDTO;
+import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
 import com.sirius.service.trade.ITradeRefundService;
+import com.sirius.service.trade.ITradeService;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +29,9 @@ public class TradeRefundServiceTest {
 
     @Resource
     private ITradeRefundService tradeRefundService;
+
+    @Resource
+    private ITradeService tradeService;
 
     @Test
     public void test_refundOrder() throws Exception {
@@ -81,6 +88,73 @@ public class TradeRefundServiceTest {
         log.info("测试结果:{}", JSON.toJSONString(result));
 
         new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+    }
+
+    /**
+     * 43 / 2-29 联调步骤 1：连续锁满 3 人拼团（自动沿用首笔返回的 teamId），记录日志中的 teamId 与第 3 笔 userId / outTradeNo。
+     */
+    @Test
+    public void test_reverseStock_step1_lockFullTeam() throws Exception {
+        String teamId = null;
+        String userPrefix = "xfg0";
+        for (int i = 1; i <= 3; i++) {
+            LockMarketPayOrderRequestDTO req = new LockMarketPayOrderRequestDTO();
+            req.setUserId(userPrefix + i);
+            req.setTeamId(teamId);
+            req.setActivityId(100123L);
+            req.setGoodsId("9890001");
+            req.setSource("s01");
+            req.setChannel("c01");
+            req.setOutTradeNo(RandomStringUtils.randomNumeric(12));
+            req.setNotifyConfig(LockMarketPayOrderRequestDTO.NotifyConfig.builder()
+                    .notifyType("MQ")
+                    .build());
+
+            LockMarketPayOrderResponseDTO resp = tradeService.lockMarketPayOrder(req);
+            teamId = resp.getTeamId();
+            log.info("第{}笔锁单完成 req:{} res:{}", i, JSON.toJSONString(req), JSON.toJSONString(resp));
+        }
+    }
+
+    /**
+     * 43 / 2-29 联调步骤 2：将步骤 1 的第 3 笔 userId / outTradeNo 填入此处执行未支付退单，
+     * 等待 MQ 消费并观察 Redis group_buy_market_team_stock_{activityId}_{teamId}_recovery 递增及防重锁写入。
+     */
+    @Test
+    public void test_reverseStock_step2_refundAndWaitMqRecovery() throws Exception {
+        TradeRefundBO refund = TradeRefundBO.builder()
+                .userId("xfg03")
+                .outTradeNo("843080927216")
+                .source("s01")
+                .channel("c01")
+                .build();
+
+        TradeRefundResultBO result = tradeRefundService.refundOrder(refund);
+        log.info("退单请求:{} 结果:{}", JSON.toJSONString(refund), JSON.toJSONString(result));
+
+        // 阻塞等待异步 MQ 消费（方便单步调试消费者线程，验收完成后在 IDEA 手动停止即可）
+        new CountDownLatch(1).await(5, TimeUnit.MINUTES);
+    }
+
+    /**
+     * 43 / 2-29 联调步骤 3：将步骤 1 的 teamId 填入此处，验证第 4 位用户可成功补位锁单（第 5 位则会被 E0008 拒绝）。
+     */
+    @Test
+    public void test_reverseStock_step3_lockRecoveredSlot() throws Exception {
+        LockMarketPayOrderRequestDTO req = new LockMarketPayOrderRequestDTO();
+        req.setUserId("xfg05");
+        req.setTeamId("59419858");
+        req.setActivityId(100123L);
+        req.setGoodsId("9890001");
+        req.setSource("s01");
+        req.setChannel("c01");
+        req.setOutTradeNo(RandomStringUtils.randomNumeric(12));
+        req.setNotifyConfig(LockMarketPayOrderRequestDTO.NotifyConfig.builder()
+                .notifyType("MQ")
+                .build());
+
+        LockMarketPayOrderResponseDTO resp = tradeService.lockMarketPayOrder(req);
+        log.info("补位锁单 req:{} res:{}", JSON.toJSONString(req), JSON.toJSONString(resp));
     }
 
 }

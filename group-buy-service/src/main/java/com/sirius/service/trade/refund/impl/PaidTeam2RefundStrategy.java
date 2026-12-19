@@ -6,6 +6,7 @@ import com.sirius.common.enums.ResponseCode;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.bo.GroupBuyTeamBO;
 import com.sirius.model.bo.NotifyTaskBO;
+import com.sirius.model.bo.TeamRefundSuccessBO;
 import com.sirius.model.bo.TradeRefundOrderBO;
 import com.sirius.repository.TradeRepository;
 import com.sirius.service.trade.ITradeTaskService;
@@ -69,6 +70,13 @@ public class PaidTeam2RefundStrategy implements IRefundOrderStrategy {
                 }
             });
         }
+    }
+
+    @Override
+    public void reverseStock(TeamRefundSuccessBO teamRefundSuccess) {
+        log.info("退单；已支付、已成团，队伍组队结束，不需要恢复锁单量 userId:{} activityId:{} teamId:{} orderId:{}",
+                teamRefundSuccess.getUserId(), teamRefundSuccess.getActivityId(),
+                teamRefundSuccess.getTeamId(), teamRefundSuccess.getOrderId());
     }
 
 }
