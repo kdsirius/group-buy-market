@@ -44,7 +44,10 @@ public interface IOrderDao {
     PayOrder queryOrderByUserIdAndOrderId(@Param("userId") String userId,
                                           @Param("orderId") String orderId);
 
-    /** 本地退单关单（带 status != 'CLOSE' CAS 守卫防并发重复成功）。 */
+    /** 退单最终关单（带 status != 'CLOSE' CAS 守卫防并发重复成功）。 */
     int refundOrder(@Param("userId") String userId, @Param("orderId") String orderId);
+
+    /** 标记已支付订单进入退单处理中（带已支付旧状态 CAS 守卫，严禁倒退 CLOSE 或覆盖未支付单）。 */
+    int markOrderWaitRefund(@Param("userId") String userId, @Param("orderId") String orderId);
 
 }

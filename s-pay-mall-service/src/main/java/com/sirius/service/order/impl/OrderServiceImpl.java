@@ -33,6 +33,11 @@ public class OrderServiceImpl implements IOrderService {
     public static final int DEFAULT_PAGE_SIZE = 10;
     public static final int MAX_PAGE_SIZE = 50;
 
+    /** 拼团侧退单 MQ 类型编码常量，与 group-buy-service RefundType 契约严格对齐。 */
+    public static final String REFUND_TYPE_UNPAID_UNLOCK = "unpaid_unlock";
+    public static final String REFUND_TYPE_PAID_UNFORMED = "paid_unformed";
+    public static final String REFUND_TYPE_PAID_FORMED = "paid_formed";
+
     private final OrderRepository repository;
     private final IProductClient productClient;
     private final IGroupBuyMarketClient groupBuyMarketClient;
@@ -265,20 +270,161 @@ public class OrderServiceImpl implements IOrderService {
             return false;
         }
 
-        // 2. 已关闭订单直接拦截；其余状态（CREATE/PAY_WAIT/PAY_SUCCESS/MARKET/DEAL_DONE）允许本节执行本地关单。
-        if (OrderStatus.CLOSE.equals(order.getOrderStatus())) {
-            log.warn("退单失败，订单已关闭 userId={} orderId={} status={}", userId, orderId, order.getOrderStatus());
+        // 2. 终态 CLOSE 与处理中态 WAIT_REFUND 均禁止重复发起退单。
+        OrderStatus status = order.getOrderStatus();
+        if (OrderStatus.CLOSE.equals(status) || OrderStatus.WAIT_REFUND.equals(status)) {
+            log.warn("退单失败，当前状态不允许重复退单 userId={} orderId={} status={}", userId, orderId, status);
             return false;
         }
 
-        // 3. 46 / 3-7 仅执行商城本地关单（SQL 带 status != 'CLOSE' CAS 守卫）；
-        //    营销退单 RPC 调用、WAIT_REFUND 过渡态、支付宝退款与退单 MQ 消费闭环由 47 / 3-8 补齐。
-        boolean refunded = repository.refundOrder(userId, orderId);
-        if (refunded) {
-            log.info("本地退单成功 userId={} orderId={} prevStatus={}", userId, orderId, order.getOrderStatus());
-        } else {
-            log.warn("本地退单未更新记录（可能已被并发关闭） userId={} orderId={}", userId, orderId);
+        boolean isGroupBuy = MarketType.GROUP_BUY_MARKET.getCode().equals(order.getMarketType());
+        boolean isUnpaid = OrderStatus.CREATE.equals(status) || OrderStatus.PAY_WAIT.equals(status);
+
+        // 3. 拼团单：先通知拼团服务退单（兼容 success/repeat，失败抛异常不改动本地状态）
+        if (isGroupBuy) {
+            groupBuyMarketClient.refundMarketPayOrder(userId, orderId);
+            if (isUnpaid) {
+                boolean closed = repository.refundOrder(userId, orderId);
+                if (closed) {
+                    log.info("拼团未支付单退单关单成功 userId={} orderId={} prevStatus={}", userId, orderId, status);
+                    return true;
+                }
+                Order latest = repository.queryOrderByUserIdAndOrderId(userId, orderId);
+                return latest != null && OrderStatus.CLOSE.equals(latest.getOrderStatus());
+            }
+
+            // 已支付拼团单：带已支付旧状态 CAS 推进 WAIT_REFUND；若极速 MQ 已先退款置 CLOSE，绝不倒退状态。
+            boolean marked = repository.markOrderWaitRefund(userId, orderId);
+            if (marked) {
+                log.info("拼团已支付单进入退单处理中 userId={} orderId={} prevStatus={}", userId, orderId, status);
+                return true;
+            }
+            Order latest = repository.queryOrderByUserIdAndOrderId(userId, orderId);
+            if (latest != null && (OrderStatus.CLOSE.equals(latest.getOrderStatus())
+                    || OrderStatus.WAIT_REFUND.equals(latest.getOrderStatus()))) {
+                log.info("拼团已支付单退单已被异步闭环或受理 userId={} orderId={} latestStatus={}",
+                        userId, orderId, latest.getOrderStatus());
+                return true;
+            }
+            log.warn("拼团已支付单标记退单处理中未命中CAS userId={} orderId={}", userId, orderId);
+            return false;
         }
-        return refunded;
+
+        // 4. 普通未支付单：不调拼团、不调退款，直接本地 CAS 置 CLOSE。
+        if (isUnpaid) {
+            boolean closed = repository.refundOrder(userId, orderId);
+            if (closed) {
+                log.info("普通未支付单退单关单成功 userId={} orderId={} prevStatus={}", userId, orderId, status);
+            } else {
+                log.warn("普通未支付单退单未更新记录（可能已被并发关闭） userId={} orderId={}", userId, orderId);
+            }
+            return closed;
+        }
+
+        // 5. 普通已支付单：不调拼团；先 CAS 抢占 WAIT_REFUND 防并发双退 → 渠道退款 → 成功后再置 CLOSE。
+        boolean marked = repository.markOrderWaitRefund(userId, orderId);
+        if (!marked) {
+            log.warn("普通已支付单退单CAS抢占WAIT_REFUND失败（可能已并发处理） userId={} orderId={}", userId, orderId);
+            return false;
+        }
+        BigDecimal refundAmount = resolveRefundAmount(order);
+        if (refundAmount == null || refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new AppException("REFUND_AMOUNT", "订单实付金额异常，无法发起退款");
+        }
+        executePaymentRefund(order.getOrderId(), refundAmount, "普通订单用户退单");
+        repository.refundOrder(userId, orderId);
+        log.info("普通已支付单退款并关单成功 userId={} orderId={} refundAmount={}",
+                userId, orderId, refundAmount.toPlainString());
+        return true;
+    }
+
+    @Override
+    public void handleMarketRefundNotify(TeamRefundNotifyBO refundNotify) {
+        if (refundNotify == null
+                || StringUtils.isAnyBlank(refundNotify.getType(), refundNotify.getUserId(), refundNotify.getOutTradeNo())) {
+            throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "拼团退单MQ通知缺少必填参数");
+        }
+
+        String type = refundNotify.getType().trim();
+        String userId = refundNotify.getUserId().trim();
+        String orderId = refundNotify.getOutTradeNo().trim();
+
+        if (REFUND_TYPE_UNPAID_UNLOCK.equals(type)) {
+            handleUnpaidMarketRefundNotify(userId, orderId);
+            return;
+        }
+        if (REFUND_TYPE_PAID_UNFORMED.equals(type) || REFUND_TYPE_PAID_FORMED.equals(type)) {
+            handlePaidMarketRefundNotify(type, userId, orderId);
+            return;
+        }
+        throw new AppException(ResponseCode.ILLEGAL_PARAMETER.getCode(), "不支持的拼团退单类型：" + type);
+    }
+
+    private void handleUnpaidMarketRefundNotify(String userId, String orderId) {
+        Order order = repository.queryOrderByUserIdAndOrderId(userId, orderId);
+        if (order == null) {
+            log.warn("收到未支付退单MQ，但商城查无此单，跳过 userId={} orderId={}", userId, orderId);
+            return;
+        }
+        OrderStatus status = order.getOrderStatus();
+        if (OrderStatus.CLOSE.equals(status)) {
+            log.info("未支付退单MQ幂等跳过（订单已关闭） userId={} orderId={}", userId, orderId);
+            return;
+        }
+        if (OrderStatus.CREATE.equals(status) || OrderStatus.PAY_WAIT.equals(status)) {
+            boolean closed = repository.refundOrder(userId, orderId);
+            log.info("未支付退单MQ关单完成（不触发资金退款） userId={} orderId={} closed={}", userId, orderId, closed);
+            return;
+        }
+        log.error("未支付退单MQ与商城已支付订单状态冲突，告警跳过不误关 userId={} orderId={} status={}",
+                userId, orderId, status);
+    }
+
+    private void handlePaidMarketRefundNotify(String type, String userId, String orderId) {
+        Order order = repository.queryOrderByUserIdAndOrderId(userId, orderId);
+        if (order == null) {
+            log.warn("收到已支付退单MQ，但商城查无此单，跳过 type={} userId={} orderId={}", type, userId, orderId);
+            return;
+        }
+        OrderStatus status = order.getOrderStatus();
+        if (OrderStatus.CLOSE.equals(status)) {
+            log.info("已支付退单MQ幂等跳过（订单已退款关闭，防止重复退款） type={} userId={} orderId={}",
+                    type, userId, orderId);
+            return;
+        }
+        if (OrderStatus.CREATE.equals(status) || OrderStatus.PAY_WAIT.equals(status)) {
+            log.error("已支付退单MQ命中商城未支付订单，告警跳过不退款 type={} userId={} orderId={} status={}",
+                    type, userId, orderId, status);
+            return;
+        }
+
+        BigDecimal refundAmount = resolveRefundAmount(order);
+        if (refundAmount == null || refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            log.error("已支付退单MQ对应订单实付金额异常，告警跳过 type={} userId={} orderId={} amount={}",
+                    type, userId, orderId, refundAmount);
+            return;
+        }
+
+        executePaymentRefund(order.getOrderId(), refundAmount, "拼团交易退单(" + type + ")");
+        boolean closed = repository.refundOrder(userId, order.getOrderId());
+        log.info("已支付退单MQ退款并关单完成 type={} userId={} orderId={} refundAmount={} closed={}",
+                type, userId, order.getOrderId(), refundAmount.toPlainString(), closed);
+    }
+
+    private BigDecimal resolveRefundAmount(Order order) {
+        return order.getPayAmount() != null ? order.getPayAmount() : order.getTotalAmount();
+    }
+
+    private void executePaymentRefund(String orderId, BigDecimal refundAmount, String refundReason) {
+        try {
+            boolean success = paymentClient.doRefundOrder(orderId, refundAmount, refundReason);
+            if (!success) {
+                throw new AppException("REFUND_FAILED", "支付渠道退款未成功，请稍后重试");
+            }
+        } catch (AppException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AppException("REFUND_ERROR", "支付渠道退款调用异常：" + e.getMessage(), e);
+        }
     }
 }

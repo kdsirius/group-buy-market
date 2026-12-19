@@ -220,7 +220,7 @@ public class AliPayController {
     }
 
     /**
-     * 用户申请退单（46/3-7 仅执行商城本地关单与归属/状态守卫）。
+     * 用户申请退单（支持普通单本地关单/退款，以及拼团单联动拼团退单与异步 MQ 退款闭环）。
      */
     @PostMapping("refund_order")
     public Response<RefundOrderResponseDTO> refundOrder(@RequestBody(required = false) RefundOrderRequestDTO request) {
@@ -239,7 +239,7 @@ public class AliPayController {
             RefundOrderResponseDTO responseDTO = RefundOrderResponseDTO.builder()
                     .success(success)
                     .orderId(orderId)
-                    .message(success ? "退单成功" : "退单失败，订单不存在、已关闭或不属于该用户")
+                    .message(success ? "退单申请已受理，请刷新查看最新状态" : "退单失败，订单不存在、已关闭/退单处理中或不属于该用户")
                     .build();
 
             log.info("用户退单完成 userId={} orderId={} success={}", userId, orderId, success);

@@ -1,6 +1,6 @@
 # 系统现态架构总览（Living Spec）
 
-> 本文件只描述**仓库当前最新真实状态**（截至 `46 / 3-7`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
+> 本文件只描述**仓库当前最新真实状态**（截至 `47 / 3-8`）。每次功能迭代后必须就地同步更新，禁止保留过时描述。
 
 ## 1. 模块结构（单仓库三模块 MVC Monorepo）
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `common-wrench-starter` | 薄 JAR（无 repackage） | `com.sirius.wrench.dcc`（Redis Pub/Sub 动态配置中心，支持结构化消息与含冒号默认值）、`com.sirius.wrench.ratelimiter`（基于 Spring 原生 `Advisor` 的零 AspectJ 令牌桶限流 + 黑名单 + DCC 动态开关） |
 | `group-buy-service` | `8091` / Fat JAR | `com.sirius`：拼团试算、人群过滤、Redis Lua 无锁锁单、支付结算、基于 `uuid` 的公共通知任务服务与 MQ 发布、完整三场景逆向退单策略（含 HTTP 接口与超时未支付扫描 Job）及消费退单 MQ 幂等恢复 Redis 锁单量 |
-| `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 支付、消费成团 MQ 推进履约发货、用户订单倒序游标分页查询与商城侧本地退单关单（活跃前端位于 `docs/dev-ops/nginx/s-pay-mall/html/`） |
+| `s-pay-mall-service` | `8080` / Fat JAR | `com.sirius`：微信扫码（含指纹场景绑定）、下单联动拼团锁单、支付宝/本地 Mock 双模式支付与退款、消费成团 MQ 推进履约发货、用户订单倒序游标分页、双服务退单分流与消费拼团退单 MQ 闭环（活跃前端位于 `docs/dev-ops/nginx/s-pay-mall/html/`） |
 
 两个业务服务内部包对称：`controller` / `mq` / `job` / `service` / `repository` / `mapper` / `client` / `model`（`bo`/`dto`/`po`/`enums`）/ `config` / `common`。
 
@@ -21,7 +21,7 @@
 | `group_buy_order_list` | `order_id`(UK), `team_id`, `user_id`, `out_trade_no`, `biz_id`, `status(0初始创建/1消费完成/2用户退单)`, `out_trade_time` | 对应枚举 `TradeOrderStatus`（`CREATE(0)` / `COMPLETE(1)` / `CLOSE(2)`）；`out_trade_no` 无唯一索引 |
 | `notify_task` | `team_id`(IDX), `notify_category`, `notify_type(HTTP/MQ)`, `notify_mq`, `notify_url`, `notify_count`, `notify_status(0初始/1完成/2重试/3失败)`, `parameter_json`, `uuid`(UK) | 一团多任务：`notify_category` 对应 `TaskNotifyCategory`，以 `uuid`（`teamId_category_outTradeNo/orderId`）防重、生成单任务锁键并精确回写状态 |
 
-商城库 `s-pay-mall-market` 核心表 `pay_order` 状态枚举 `OrderStatus`：`CREATE` → `PAY_WAIT` → `PAY_SUCCESS` → `MARKET`（拼团单成团后）→ `DEAL_DONE` / `CLOSE`。
+商城库 `s-pay-mall-market` 核心表 `pay_order` 状态枚举 `OrderStatus`：`CREATE` → `PAY_WAIT` → `PAY_SUCCESS` → `MARKET`（拼团单成团后）→ `DEAL_DONE` / `WAIT_REFUND`（退单处理中）→ `CLOSE`。
 
 ## 3. MQ 拓扑与 Redis Key 规范
 
@@ -30,7 +30,7 @@
 | 交换机 | Routing Key | 队列 | 生产者 → 消费者 |
 | --- | --- | --- | --- |
 | `group_buy_market_exchange` | `topic.team_success` | `group_buy_market_queue_2_topic_team_success` / `s_pay_mall_queue_2_topic_team_success` | `group-buy-service`（成团通知）→ 拼团侧日志监听 & `s-pay-mall-service`（`TeamSuccessMessageListener` 推进 `MARKET` 并发内部发货 MQ） |
-| `group_buy_market_exchange` | `topic.team_refund` | `group_buy_market_queue_2_topic_team_refund` | `group-buy-service`（退单通知）→ `group-buy-service`（`RefundSuccessMessageListener` 消费分流三类退单策略，未成团幂等递增 `_recovery`、已成团跳过） |
+| `group_buy_market_exchange` | `topic.team_refund` | `group_buy_market_queue_2_topic_team_refund` / `s_pay_mall_queue_2_topic_team_refund` | `group-buy-service`（退单通知）→ 拼团侧 `RefundSuccessMessageListener`（未成团幂等递增 `_recovery`、已成团跳过）& 商城侧 `RefundSuccessMessageListener`（独立队列消费：未支付仅幂等关单、已支付原路退款后关单） |
 | `s_pay_mall_exchange` | `topic.order_pay_success` | `s_pay_mall_queue_2_topic_order_pay_success` | `s-pay-mall-service`（`OrderServiceImpl`）→ `s-pay-mall-service`（`OrderPaySuccessMessageListener` 推进 `DEAL_DONE`） |
 
 ### Redis Key 规范（`group-buy-service`）
@@ -56,6 +56,8 @@
    - 已支付未成团：`Paid2RefundStrategy` → `TradeRepository.paid2Refund` 更新明细 `1→2`、扣团 `lock_count-1` 与 `complete_count-1` 并写入 `TRADE_PAID2REFUND` 任务（`type=paid_unformed`）；
    - 已支付已成团（兼容团状态 `complete(1)` 与 `COMPLETE_FAIL(3)`）：`PaidTeam2RefundStrategy` → 按 `completeCount == 1` 判定末笔转 `fail(2)`、非末笔转 `COMPLETE_FAIL(3)`，调用 `TradeRepository.paidTeam2Refund` 单事务更新明细 `1→2`、扣团计数与状态迁移并写入 `TRADE_PAID_TEAM2REFUND` 任务（`type=paid_formed`）。
 5. **退单 MQ 消费与 Redis 锁单量恢复**：`RefundSuccessMessageListener` 消费 `topic.team_refund`（空消息/畸形 JSON/非法退单类型等不可重试毒消息告警跳过；Redis 等基础设施异常重抛触发 MQ 重试）→ `TradeRefundServiceImpl.restoreTeamLockStock` 按 `RefundType.getByCode(type)` 分流 → `Unpaid2RefundStrategy` / `Paid2RefundStrategy` 调用 `TradeRepository.refund2AddRecovery`（订单级防重锁 `30 天` + `_recovery` 原子自增 `1 天` TTL），`PaidTeam2RefundStrategy` 已成团不恢复直接返回。
-6. **商城用户订单列表游标分页与本地退单（46 / 3-7）**：
+6. **商城用户订单列表游标分页、双服务退单分流与退款 MQ 闭环（46 / 3-7 ~ 47 / 3-8）**：
    - **订单游标分页**：`POST /api/v1/alipay/query_user_order_list`（`AliPayController` 校验入参并仅在入口转换 `QueryOrderListRequestDTO / ResponseDTO`）→ `OrderServiceImpl.queryUserOrderList`（`pageSize` 默认 `10`、上限 `50`，多查 `1` 条探路计算 `hasMore` 与末条 `lastId`，返回纯内部 `UserOrderPageBO`）→ `pay_order_mapper.xml#queryUserOrderList` 按 `user_id = #{userId}` 与 `id < #{lastId} order by id desc limit #{pageSize}` 倒序向旧翻页；
-   - **商城本地退单与前端 UI**：`POST /api/v1/alipay/refund_order` → `OrderServiceImpl.refundOrder` 联合 `(userId, orderId)` 校验归属并拦截 `CLOSE` → `pay_order_mapper.xml#refundOrder` 带 `status != 'CLOSE'` CAS 守卫原子置 `CLOSE`（不越界调用拼团侧与支付宝退款，留待 `47 / 3-8`）；活跃前端 `docs/dev-ops/nginx/s-pay-mall/html/` 新增 `js/common.js` 与 `order-list.html / css / js`，并在 `index.html` 接通「我的订单」入口，沿用 `loginToken` Cookie 与智能端口基地址。
+   - **双服务退单分流**：`POST /api/v1/alipay/refund_order` → `OrderServiceImpl.refundOrder` 按 `(userId, orderId)` 校验归属并拦截 `CLOSE` / `WAIT_REFUND`：普通未支付单直接本地 CAS 置 `CLOSE`；普通已支付单先 CAS 置 `WAIT_REFUND` → `IPaymentClient.doRefundOrder` 原路退款 → 成功再置 `CLOSE`；拼团未支付单先调 `GroupBuyMarketClient.refundMarketPayOrder`（兼容 `success`/`repeat`，失败抛 `AppException`）→ 本地 CAS 置 `CLOSE`；拼团已支付单先调拼团退单 → 带已支付旧状态 CAS 置 `WAIT_REFUND`（免疫极速 MQ 先置 `CLOSE` 竞态）；
+   - **退单 MQ 退款闭环与双支付模式**：商城独立消费队列 `s_pay_mall_queue_2_topic_team_refund`（`RefundSuccessMessageListener` 隔离空/畸形 JSON/缺参/未知 `type` 毒消息，转纯 `TeamRefundNotifyBO` 交给 `OrderServiceImpl.handleMarketRefundNotify`）：`unpaid_unlock` 仅幂等关闭未支付单严禁退款；`paid_unformed` / `paid_formed` 幂等跳过 `CLOSE`，调用 `IPaymentClient.doRefundOrder`（默认 `alipay.mode=alipay` 走支付宝沙箱 `AlipayTradeRefundRequest`，`alipay.mode=mock` 走 `MockPaymentClient` 本地模拟）退款成功后置 `CLOSE`，可恢复异常重抛重试；
+   - **活跃前端**：`docs/dev-ops/nginx/s-pay-mall/html/` 维护 `order-list.html / css / js`（纯 DOM API 渲染，完整覆盖含 `MARKET`、`WAIT_REFUND` 在内的 7 态徽标与禁用态，支持订单号一键复制）。

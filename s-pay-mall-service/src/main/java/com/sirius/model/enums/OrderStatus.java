@@ -14,6 +14,7 @@ public enum OrderStatus {
     PAY_SUCCESS("PAY_SUCCESS", "支付成功"),
     MARKET("MARKET", "拼团成团，等待模拟履约"),
     DEAL_DONE("DEAL_DONE", "交易完成"),
+    WAIT_REFUND("WAIT_REFUND", "退单处理中"),
     CLOSE("CLOSE", "超时关单"),
     ;
     private final String code;

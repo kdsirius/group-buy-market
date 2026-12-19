@@ -2,6 +2,7 @@ package com.sirius.service.order;
 
 import com.sirius.model.PayOrderResult;
 import com.sirius.model.ShopCart;
+import com.sirius.model.TeamRefundNotifyBO;
 import com.sirius.model.UserOrderPageBO;
 
 import java.util.Date;
@@ -21,7 +22,12 @@ public interface IOrderService {
     UserOrderPageBO queryUserOrderList(String userId, Long lastId, Integer pageSize);
 
     /**
-     * 商城侧本地退单关单（校验归属与状态守卫，47/3-8 再补齐双服务退单与退款闭环）。
+     * 用户发起退单（按普通单/拼团单 × 未支付/已支付分流处理，守住归属与状态机 CAS）。
      */
     boolean refundOrder(String userId, String orderId);
+
+    /**
+     * 处理拼团服务发来的退单成功 MQ 通知（未支付幂等关单；已支付执行原路退款后再关单）。
+     */
+    void handleMarketRefundNotify(TeamRefundNotifyBO refundNotify);
 }

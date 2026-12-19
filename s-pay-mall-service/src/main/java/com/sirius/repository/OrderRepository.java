@@ -141,6 +141,10 @@ public class OrderRepository {
         return orderDao.refundOrder(userId, orderId) > 0;
     }
 
+    public boolean markOrderWaitRefund(String userId, String orderId) {
+        return orderDao.markOrderWaitRefund(userId, orderId) > 0;
+    }
+
     private Order toOrder(PayOrder po) {
         return Order.builder()
                 .id(po.getId())

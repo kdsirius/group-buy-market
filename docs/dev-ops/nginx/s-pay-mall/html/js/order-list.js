@@ -1,10 +1,11 @@
-// 商城「我的订单」游标分页与本地退单交互逻辑。
+// 商城「我的订单」游标分页与双服务退单/退款交互逻辑。
 const STATUS_TEXT = {
     CREATE: '新创建',
     PAY_WAIT: '等待支付',
     PAY_SUCCESS: '支付成功',
     MARKET: '拼团成团·待发货',
     DEAL_DONE: '交易完成',
+    WAIT_REFUND: '退单处理中',
     CLOSE: '已关闭'
 };
 
@@ -113,9 +114,16 @@ class OrderListManager {
         const head = document.createElement('div');
         head.className = 'order-card-head';
 
-        const orderNo = document.createElement('span');
-        orderNo.className = 'order-no';
+        const orderNo = document.createElement('button');
+        orderNo.type = 'button';
+        orderNo.className = 'order-no-btn';
         orderNo.textContent = `订单号：${order.orderId || '-'}`;
+        if (order.orderId) {
+            orderNo.title = '点击复制订单号';
+            orderNo.addEventListener('click', () => this.copyOrderId(order.orderId));
+        } else {
+            orderNo.disabled = true;
+        }
 
         const badge = document.createElement('span');
         const statusCode = order.status || 'UNKNOWN';
@@ -183,11 +191,22 @@ class OrderListManager {
         const refundBtn = document.createElement('button');
         refundBtn.type = 'button';
         const isClosed = statusCode === 'CLOSE';
-        refundBtn.className = isClosed ? 'refund-btn closed' : 'refund-btn';
-        refundBtn.disabled = isClosed;
-        refundBtn.textContent = isClosed ? '已关闭' : '申请退单';
-        if (!isClosed && order.orderId) {
-            refundBtn.addEventListener('click', () => this.openRefundModal(order.orderId));
+        const isWaitRefund = statusCode === 'WAIT_REFUND';
+        if (isClosed) {
+            refundBtn.className = 'refund-btn closed';
+            refundBtn.disabled = true;
+            refundBtn.textContent = '已关闭';
+        } else if (isWaitRefund) {
+            refundBtn.className = 'refund-btn pending';
+            refundBtn.disabled = true;
+            refundBtn.textContent = '退单处理中';
+        } else {
+            refundBtn.className = 'refund-btn';
+            refundBtn.disabled = false;
+            refundBtn.textContent = '申请退单';
+            if (order.orderId) {
+                refundBtn.addEventListener('click', () => this.openRefundModal(order.orderId));
+            }
         }
 
         foot.append(idMeta, refundBtn);
@@ -232,8 +251,9 @@ class OrderListManager {
             }
             const result = await response.json();
             if (result.code === '0000' && result.data && result.data.success) {
+                const detail = result.data.message || '退单申请已受理';
                 this.closeRefundModal();
-                this.showFeedback(`订单 ${targetOrderId} 退单成功，状态已更新为「已关闭」。`, 'success');
+                this.showFeedback(`订单 ${targetOrderId}：${detail}`, 'success');
                 await this.refreshOrderList(true);
             } else {
                 const detail = (result.data && result.data.message) || result.info || '未知错误';
@@ -292,6 +312,30 @@ class OrderListManager {
     hideFeedback() {
         this.feedbackEl.hidden = true;
         this.feedbackEl.textContent = '';
+    }
+
+    async copyOrderId(orderId) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(orderId);
+                this.showFeedback(`已复制订单号：${orderId}`, 'success');
+                return;
+            }
+        } catch (error) {
+            // 降级走临时文本框复制
+        }
+        const textArea = document.createElement('textarea');
+        textArea.value = orderId;
+        textArea.style.position = 'fixed';
+        textArea.style.opacity = '0';
+        document.body.appendChild(textArea);
+        textArea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textArea);
+        this.showFeedback(
+            copied ? `已复制订单号：${orderId}` : `复制失败，请手动复制：${orderId}`,
+            copied ? 'success' : 'error'
+        );
     }
 }
 

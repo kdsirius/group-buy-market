@@ -112,4 +112,12 @@
         where user_id = #{userId} and order_id = #{orderId} and status != 'CLOSE'
     </update>
 
+    <update id="markOrderWaitRefund">
+        update pay_order
+        set status = 'WAIT_REFUND', update_time = now()
+        where user_id = #{userId}
+          and order_id = #{orderId}
+          and status in ('PAY_SUCCESS', 'MARKET', 'DEAL_DONE')
+    </update>
+
 </mapper>

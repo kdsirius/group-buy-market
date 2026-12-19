@@ -38,13 +38,13 @@
         <button id="loadMoreBtn" class="load-more-btn" type="button" hidden>加载更多</button>
     </div>
 
-    <p class="notice">说明：订单列表按最新下单倒序游标分页展示；当前版本「申请退单」执行商城本地关单，拼团侧退单联动与支付退款闭环将在下一节对接。</p>
+    <p class="notice">说明：订单列表按最新下单倒序游标分页展示；未支付单退单后立即关闭，已支付拼团单退单后先进入「退单处理中」，待拼团退单 MQ 触发原路退款后自动变更为「已关闭」。</p>
 </main>
 
 <dialog id="refundModal" aria-labelledby="refundModalTitle">
     <h2 id="refundModalTitle">确认申请退单</h2>
     <p id="refundOrderNo" class="modal-order-no"></p>
-    <p class="modal-desc">确认退单后，该订单在商城的状态将立即变更为「已关闭」且不可撤销，是否继续？</p>
+    <p class="modal-desc">确认退单后，未支付订单将直接关闭；已支付拼团订单将通知拼团服务退单并进入「退单处理中」，待异步原路退款完成后自动关闭，是否继续？</p>
     <div class="button-group">
         <button id="cancelRefund" class="cancel-btn" type="button">取消</button>
         <button id="confirmRefund" class="confirm-btn" type="button">确认退单</button>
