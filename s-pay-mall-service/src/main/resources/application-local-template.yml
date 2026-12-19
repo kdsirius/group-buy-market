@@ -27,6 +27,8 @@ weixin:
     template_id: <你的微信模板消息ID>
 
 alipay:
+  # 支付与退款通道模式：alipay（默认，走支付宝沙箱） / mock（本地模拟预下单与退款，无沙箱亦可端到端联调）
+  mode: alipay
   app_id: <你的支付宝沙箱APPID>
   merchant_private_key: <你的应用私钥一整行>
   alipay_public_key: <你的支付宝公钥一整行>

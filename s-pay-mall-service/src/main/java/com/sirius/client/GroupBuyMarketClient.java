@@ -4,9 +4,12 @@ import com.sirius.model.dto.response.Response;
 import com.sirius.common.exception.AppException;
 import com.sirius.model.MarketPayDiscount;
 import com.sirius.model.dto.request.LockMarketPayOrderRequestDTO;
+import com.sirius.model.dto.request.RefundMarketPayOrderRequestDTO;
 import com.sirius.model.dto.request.SettlementMarketPayOrderRequestDTO;
 import com.sirius.model.dto.response.LockMarketPayOrderResponseDTO;
+import com.sirius.model.dto.response.RefundMarketPayOrderResponseDTO;
 import com.sirius.model.dto.response.SettlementMarketPayOrderResponseDTO;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -15,8 +18,9 @@ import java.math.BigDecimal;
 import java.util.Date;
 
 /**
- * 拼团营销服务客户端实现：把网络响应转换成业务对象，不静默吞掉锁单或结算失败。
+ * 拼团营销服务客户端实现：把网络响应转换成业务对象，不静默吞掉锁单、结算或退单失败。
  */
+@Slf4j
 @Component
 public class GroupBuyMarketClient implements IGroupBuyMarketClient {
 
@@ -107,6 +111,42 @@ public class GroupBuyMarketClient implements IGroupBuyMarketClient {
             }
         } catch (IOException e) {
             throw new AppException("MKT_NETWORK", "营销结算连接失败", e);
+        }
+    }
+
+    @Override
+    public void refundMarketPayOrder(String userId, String orderId) {
+        RefundMarketPayOrderRequestDTO request = RefundMarketPayOrderRequestDTO.builder()
+                .source(source)
+                .channel(channel)
+                .userId(userId)
+                .outTradeNo(orderId)
+                .build();
+
+        try {
+            retrofit2.Response<Response<RefundMarketPayOrderResponseDTO>> http =
+                    groupBuyMarketService.refundMarketPayOrder(request).execute();
+            if (!http.isSuccessful()) {
+                if (http.errorBody() != null) http.errorBody().close();
+                throw new AppException("MKT_HTTP", "营销退单HTTP调用失败");
+            }
+            Response<RefundMarketPayOrderResponseDTO> body = http.body();
+            if (body == null) {
+                throw new AppException("MKT_RESPONSE", "营销退单返回空响应");
+            }
+            if (!"0000".equals(body.getCode())) {
+                throw new AppException("MKT_REJECTED", "营销退单失败：" + body.getInfo());
+            }
+            RefundMarketPayOrderResponseDTO data = body.getData();
+            boolean validBehavior = data != null
+                    && ("success".equals(data.getCode()) || "repeat".equals(data.getCode()));
+            if (!validBehavior || !userId.equals(data.getUserId())) {
+                throw new AppException("MKT_RESPONSE", "营销退单响应与本单不匹配");
+            }
+            log.info("营销退单调用完成 userId={} orderId={} teamId={} behavior={}",
+                    userId, orderId, data.getTeamId(), data.getCode());
+        } catch (IOException e) {
+            throw new AppException("MKT_NETWORK", "营销退单连接失败", e);
         }
     }
 

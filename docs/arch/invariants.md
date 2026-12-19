@@ -49,9 +49,18 @@
   - **Job 看门狗锁与单笔异常隔离**：`TimeoutRefundJob` 复用 `IRedisService.getLock(Constants.TIMEOUT_REFUND_JOB_LOCK_KEY)` + `tryLock(3, 0, TimeUnit.SECONDS)`，循环内单笔 `try-catch` 隔离失败绝不中断剩余批次，支持 `group-buy.job.timeout-refund.enabled/cron` 配置。
 - **回归单测保护（拼团侧 49 项）**：以上正逆向、通知任务、锁单量恢复、模板基类、退单 HTTP 接口与超时扫描 Job 红线已由 `TradeRefundFlowUnitTest`（9 项）、`TradeTaskServiceUnitTest`（5 项）、`PaidUnformedRefundUnitTest`（6 项）、`PaidTeamRefundAndNotifyUuidUnitTest`（8 项）、`RefundReverseStockUnitTest`（8 项）、`RefundStrategyTemplateUnitTest`（6 项）、`RefundApiAndTimeoutJobUnitTest`（7 项）共 49 项纯内存用例锁定，严禁擅自删除或放宽断言。
 
-## 5. 商城用户订单游标分页、本地退单与前端登录态边界（46 / 3-7）
+## 5. 商城用户订单游标分页、双服务退单退款 MQ 闭环与前端边界（46 / 3-7 ~ 47 / 3-8）
 
 - **游标分页倒序与拉爆防护**：`pay_order_mapper.xml#queryUserOrderList` 必须保持 `user_id = #{userId}`、`<if test="lastId != null"> and id &lt; #{lastId}</if>`、`order by id desc` 与 `limit #{pageSize}`（严禁退化为 `order by id asc`）；`OrderServiceImpl.queryUserOrderList` 须固定默认值 `10` 与上限钳位 `50`（多查 `1` 条算 `hasMore`），`AliPayController` 严格拦截 `request == null`、空白 `userId` 及 `<= 0` 的 `lastId/pageSize`，DTO 不透传至服务与仓储层。
-- **退单归属校验与行级 CAS 守卫**：`OrderServiceImpl.refundOrder` 必须先按 `(userId, orderId)` 联合查询校验订单归属并拦截已 `CLOSE` 订单；`pay_order_mapper.xml#refundOrder` 必须保留 `where user_id = #{userId} and order_id = #{orderId} and status != 'CLOSE'`，DAO 返回 `int` 受影响行数并由仓储以 `> 0` 判定单胜者成功，防止并发双击退单产生双 `true`。
-- **活跃前端单一入口与状态覆盖**：商城活跃静态页统一维护在 `docs/dev-ops/nginx/s-pay-mall/html/`，登录态沿用 `loginToken` Cookie，API 基地址采用 Nginx 同源/本地 `8080` 智能探测；订单页必须安全使用 DOM API 渲染（禁用 `innerHTML` 拼接业务数据）、覆盖全部 6 个 `OrderStatus`（含 `MARKET`）并判空展示 `payAmount != null ? payAmount : totalAmount`。
-- **回归单测保护（商城侧 9 项，全仓合计 58 项）**：商城游标分页、参数/上限保护、退单归属与 CAS 守卫及 SQL 契约已由 `s-pay-mall-service` 的 `OrderListAndRefundUnitTest`（9 项）锁定，随 `mvn test` 与 GitHub Actions CI 自动执行。
+- **退单 2×2 分流、归属校验与双 CAS 守卫**：
+  - `OrderServiceImpl.refundOrder` 必须先按 `(userId, orderId)` 联合查询校验归属并同时拦截 `CLOSE` 与 `WAIT_REFUND`；
+  - **严禁对普通单（`marketType != 1`）调用拼团退单接口**：普通未支付单直接本地 CAS 置 `CLOSE`；普通已支付单必须先 CAS 抢占 `WAIT_REFUND` → 渠道退款 → 成功后置 `CLOSE`（失败停留在 `WAIT_REFUND` 抛异常防吞钱与并发双退）；
+  - **拼团单（`marketType == 1`）必须先调拼团再改本地状态**：`GroupBuyMarketClient.refundMarketPayOrder` 兼容 `success` / `repeat`，HTTP/空响应/非 `0000`/非法 code/`userId` 失配/IO 异常均抛 `AppException` 严禁静默吞异常；
+  - `pay_order_mapper.xml#markOrderWaitRefund` 必须保留 `where user_id = #{userId} and order_id = #{orderId} and status in ('PAY_SUCCESS', 'MARKET', 'DEAL_DONE')` 旧状态 CAS 守卫（绝不允许把极速 MQ 已置 `CLOSE` 的订单倒退回 `WAIT_REFUND`）；`pay_order_mapper.xml#refundOrder` 必须保留 `status != 'CLOSE'` CAS 守卫。
+- **退单 MQ 独立队列、毒消息隔离与幂等防双退**：
+  - `s-pay-mall-service/src/main/resources/application.yml` 必须声明独立队列 `s_pay_mall_queue_2_topic_team_refund` 绑定 `group_buy_market_exchange` / `topic.team_refund`，**严禁与拼团侧共用 `group_buy_market_queue_2_topic_team_refund` 抢消息**；
+  - `RefundSuccessMessageListener` 须隔离空消息、畸形 JSON、缺 `type`/`userId`/`outTradeNo` 与未知 `type` 毒消息（告警确认跳过不抛异常），转为纯内部 `TeamRefundNotifyBO` 交给 `OrderServiceImpl.handleMarketRefundNotify`；
+  - `unpaid_unlock` 严禁触发资金退款（仅幂等关闭未支付单）；`paid_unformed` / `paid_formed` 对已 `CLOSE` 订单必须幂等跳过防二次退款，渠道退款返回 `false` 或抛异常必须重抛触发 MQ 重试且绝不置 `CLOSE`。
+- **支付/退款双模式收敛与外部响应兼容**：预下单与退款统一收敛于 `IPaymentClient`（默认 `alipay.mode=alipay` 激活 `AlipayClient` 与 `NoPayNotifyOrderJob`；`alipay.mode=mock` 激活 `MockPaymentClient` 本地模拟闭环），金额传参统一使用 `BigDecimal.toPlainString()` 防科学计数法；`Retrofit2Config` 必须显式配置 `DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES = false` 且 `LockMarketPayOrderResponseDTO` 保留 `teamId` 与拼团侧对齐，防止上游字段扩展触发 Jackson `UnrecognizedPropertyException` 被误报为网络失败。
+- **活跃前端单一入口与状态覆盖**：商城活跃静态页统一维护在 `docs/dev-ops/nginx/s-pay-mall/html/`，登录态沿用 `loginToken` Cookie，API 基地址采用 Nginx 同源/本地 `8080` 智能探测；订单页必须安全使用 DOM API 渲染（禁用 `innerHTML` 拼接业务数据）、覆盖全部 7 个 `OrderStatus`（含 `MARKET` 与 `WAIT_REFUND` 禁用态）并判空展示 `payAmount != null ? payAmount : totalAmount`。
+- **回归单测保护（商城侧 21 项，全仓合计 70 项）**：商城游标分页、退单分流、双 CAS 守卫、拼团退单 RPC 契约、MQ 毒消息/幂等退款、支付双模式、Retrofit2 宽容反序列化与 SQL/MQ 配置契约已由 `OrderListAndRefundUnitTest`（9 项）与 `OrderRefundClosedLoopUnitTest`（12 项）共 21 项纯内存单测锁定，随 `mvn test` 与 GitHub Actions CI 自动执行。

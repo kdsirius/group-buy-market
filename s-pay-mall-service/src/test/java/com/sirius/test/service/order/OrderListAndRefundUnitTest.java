@@ -150,9 +150,9 @@ public class OrderListAndRefundUnitTest {
 
     @Test
     public void test_refundOrder_validStatusesAndCasRace_noCrossServiceCall() {
-        Order marketOrder = buildOrder(12L, "xfg02", "100000000012", OrderStatus.MARKET);
+        Order unpaidNormalOrder = buildOrder(12L, "xfg02", "100000000012", OrderStatus.PAY_WAIT);
         when(orderRepository.queryOrderByUserIdAndOrderId("xfg02", "100000000012"))
-                .thenReturn(marketOrder);
+                .thenReturn(unpaidNormalOrder);
         when(orderRepository.refundOrder("xfg02", "100000000012"))
                 .thenReturn(true)
                 .thenReturn(false);

@@ -6,6 +6,7 @@ import com.alipay.api.request.AlipayTradeQueryRequest;
 import com.alipay.api.response.AlipayTradeQueryResponse;
 import com.sirius.service.order.IOrderService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +14,11 @@ import javax.annotation.Resource;
 import java.util.List;
 
 /**
- * 查单补单：回调没到/没处理成功时，主动向支付宝求证并推进订单。
+ * 查单补单：回调没到/没处理成功时，主动向支付宝求证并推进订单（仅 alipay 模式启用）。
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "alipay", name = "mode", havingValue = "alipay", matchIfMissing = true)
 public class NoPayNotifyOrderJob {
     @Resource
     private IOrderService orderService;
